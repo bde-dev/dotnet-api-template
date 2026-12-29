@@ -37,6 +37,8 @@ docker compose up --build
 
 Then type `/ping` in the server and press the button. The collector prints the traces, metrics and logs of both.
 
+If Discord says the application did not respond, look at Interactions Endpoint URL on the application's General Information page. A new application has none set, but an old one may, and then Discord sends every command and click there instead of to this bot. Clear it. The bot logs a Warning at start while it is set.
+
 To run the bot outside Compose, start the collector and pass the same two values under the names the bot binds:
 
 ```bash
