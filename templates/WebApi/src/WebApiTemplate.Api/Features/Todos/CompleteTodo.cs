@@ -31,7 +31,11 @@ public sealed class CompleteTodo : IEndpoint
             return TypedResults.NotFound();
         }
 
+#if postgres
         await cache.RemoveAsync(GetTodo.CacheKey(id), cancellationToken);
+#else
+        await cache.RemoveAsync(GetTodo.CacheKey(source, id), cancellationToken);
+#endif
         return TypedResults.NoContent();
     }
 #else
