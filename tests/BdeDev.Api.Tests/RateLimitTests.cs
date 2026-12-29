@@ -127,6 +127,42 @@ public sealed class RateLimitTests
     }
 
     [Fact]
+    public async Task TheRateLimitNeverTouchesAHealthProbeUnderAPathBaseSetBeforeTheFloor()
+    {
+        var service = new FloorHost.Service(BeforeFloor: app =>
+        {
+            app.UsePathBase("/base");
+            app.UseRouting();
+        });
+        await using var host = await FloorHost.StartAsync(service, $"{Floor.PerAddress}=1");
+        using var client = host.Client();
+
+        var requests = await Floor.StatusesAsync(client, "/base/ok", 2);
+        var live = await Floor.StatusesAsync(client, "/base/health/live", 5);
+        var ready = await Floor.StatusesAsync(client, "/base/health/ready", 5);
+
+        Assert.Equal([HttpStatusCode.OK, HttpStatusCode.TooManyRequests], requests);
+        Assert.All([.. live, .. ready], status => Assert.Equal(HttpStatusCode.OK, status));
+    }
+
+    [Fact]
+    public async Task RoutingAfterTheFloorStopsTheHostNamingTheOrder()
+    {
+        var service = new FloorHost.Service(AfterFloor: app =>
+        {
+            app.UsePathBase("/base");
+            app.UseRouting();
+        });
+
+        var refusal = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+        {
+            await using var host = await FloorHost.StartAsync(service);
+        });
+
+        Assert.Contains("Call UsePathBase and UseRouting before UseHttpFloor", refusal.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task TheRateLimitCountsAnUnmappedRoute()
     {
         await using var host = await FloorHost.StartAsync($"{Floor.PerAddress}=1");

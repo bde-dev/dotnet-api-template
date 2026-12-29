@@ -30,8 +30,9 @@ public static class HttpFloor
     /// Puts the floor in front of everything added after it: security headers on every response and no
     /// <c>Server</c> header, HSTS over HTTPS outside Development, problem+json for unhandled exceptions
     /// and bare error statuses, a request rate for each caller, and a cap on the request body.
-    /// Call it first, before any other middleware, on a service that called
-    /// <see cref="ApiExtensions.AddApi{TAssemblyMarker}"/>.
+    /// Call it before any other middleware but <c>UsePathBase</c>, <c>UseRouting</c> and <c>UseCors</c>, which go
+    /// before it when a service needs them, on a service that called <see cref="ApiExtensions.AddApi{TAssemblyMarker}"/>.
+    /// The host refuses to start when <c>UseRouting</c> comes after it.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -70,6 +71,7 @@ public static class HttpFloor
     {
         ArgumentNullException.ThrowIfNull(app);
         var settings = HttpFloorSettings.Read(app.Configuration);
+        app.Services.GetRequiredService<HttpFloorOrder>().FloorIsAddedTo(app);
 
         ConfigureServer(app.Services.GetRequiredService<IOptions<KestrelServerOptions>>().Value, settings);
         app.Services.GetRequiredService<IOptions<ForwardedHeadersOptions>>().Value.ForwardedHeaders = ForwardedHeaders.None;
