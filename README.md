@@ -152,7 +152,8 @@ stamp and arrives with a version bump. Each rule's message says what to do inste
 project references that package they are hard to lower by accident: they are tagged
 not-configurable, and the usual ways to lower a rule (`#pragma warning disable`, `[SuppressMessage]`, `NoWarn`, a severity key or
 `generated_code` in the service's `.editorconfig` or `.globalconfig`, warnings-as-errors or
-the .NET analysers switched off, a lower `AnalysisLevel`, `#nullable disable` or a project
+the .NET analysers switched off, a lower `AnalysisLevel`, the package advisory audit turned down,
+`#nullable disable` or a project
 `Nullable` other than `enable`, analysers removed or not run) are themselves errors. The guards
 arrive in the package too, so a project that drops its reference to `BdeDev.Build` drops the
 rules and the guards with it, and no check in the stamp requires that reference. A rule that is wrong changes here, for every consumer.
@@ -173,6 +174,14 @@ rules and the guards with it, and no check in the stamp requires that reference.
 - SQL handed to EF as raw text, or to an ADO.NET command, is a compile-time constant
   (`BDE0021` with EF's own `EF1002` and `EF1003` and `CA2100` raised to errors); a value
   travels as a parameter through `ExecuteSql`, `FromSql` or `SqlQuery`.
+- A known advisory at high or critical severity on any package in the graph, direct or transitive,
+  fails the build (`NU1903`, `NU1904`); a low or moderate one is a warning (`NU1901`, `NU1902`),
+  under `dotnet build --no-restore -warnaserror` too. Restore reads no package's build files, so
+  `-warnaserror` given to the restore itself makes every advisory an error: restore first, as the
+  stamped CI does. Turning the audit down is an error of its own (`BDE0023`): `NuGetAudit` off,
+  `NuGetAuditLevel` above `low`, `NuGetAuditMode` `direct`, a `NuGetAuditSuppress` item, or one of
+  those codes silenced. The way out is to bump the package, or to pin the patched version of a
+  transitive one, which a stamp does through its exception list.
 - A FluentMigrator migration's type carries its file's name, timestamp included
   (`M202610172100CreateTodos`), so the file-name rule holds everywhere.
 
@@ -413,6 +422,11 @@ runs on:
 - a pull request that carries the label `full-layer`, for the same reason before a release by
   hand. A Build reads the labels its event carried when it started, so a label added to an open
   pull request counts from the next push, or from closing and reopening it.
+
+The full layer also fails on a known advisory at any severity in the in-place template, the sample
+or a stamp the template tests made, so one that only warns in a build is seen within the week.
+`scripts/check-advisories.sh` reads NuGet's vulnerable-package listing of each restored solution, and
+a listing it cannot read fails too.
 
 Every run that reaches the tests uploads the `template-tests` artifact, pass or fail: a TRX file
 holding each case's outcome and duration (each worker's own report, with its output, is beside it
