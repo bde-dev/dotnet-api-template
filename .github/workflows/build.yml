@@ -31,6 +31,7 @@ jobs:
     env:
       LAYER: ${{ (github.event_name == 'schedule' || inputs.full_layer || github.head_ref == 'renovate/patch-third-party' || contains(github.event.pull_request.labels.*.name, 'full-layer')) && 'full' || 'default' }}
     outputs:
+      commit: ${{ steps.find.outputs.commit }}
       proven: ${{ steps.find.outputs.proven }}
       layer: ${{ env.LAYER }}
       workers: ${{ env.LAYER == 'full' && '[1, 2, 3, 4, 5]' || '[1, 2, 3]' }}
@@ -47,6 +48,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           age=()
           [[ "$GITHUB_EVENT_NAME" != schedule ]] || age=(--younger-than-days 1)
           if scripts/proof.sh find "$LAYER" "${age[@]}"; then
@@ -76,9 +78,7 @@ jobs:
         with:
           overwrite: true
           name: build-pack
-          path: |
-            out/build/*.nupkg
-            artifacts/version.props
+          path: out/build/
           if-no-files-found: error
 
   applications:
@@ -89,7 +89,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ inputs.ref }}
+          ref: ${{ needs.pack.outputs.commit }}
           fetch-depth: 0
           persist-credentials: false
 
@@ -134,7 +134,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ inputs.ref }}
+          ref: ${{ needs.pack.outputs.commit }}
           fetch-depth: 0
           persist-credentials: false
 
@@ -155,7 +155,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ inputs.ref }}
+          ref: ${{ needs.pack.outputs.commit }}
           fetch-depth: 0
           persist-credentials: false
 
@@ -180,7 +180,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ inputs.ref }}
+          ref: ${{ needs.pack.outputs.commit }}
           fetch-depth: 0
           persist-credentials: false
 
@@ -227,7 +227,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ inputs.ref }}
+          ref: ${{ needs.pack.outputs.commit }}
           fetch-depth: 0
           persist-credentials: false
 
@@ -275,7 +275,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ inputs.ref }}
+          ref: ${{ needs.pack.outputs.commit }}
           persist-credentials: false
 
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0

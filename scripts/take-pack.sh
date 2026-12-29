@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 set -euo pipefail
-cd "$(dirname "$0")/.."
 
 fail() {
   echo "take-pack: $1" >&2
@@ -8,15 +7,17 @@ fail() {
 }
 
 [[ $# -eq 2 ]] || { echo "usage: scripts/take-pack.sh <downloaded pack> <digests scripts/packed-digests.sh write printed>" >&2; exit 2; }
-packages="$1/out/build"
-props="$1/artifacts/version.props"
+packages="$(realpath "$1")" || fail "$1 is not a folder"
+cd "$(dirname "$0")/.."
 
 scripts/packed-digests.sh check "$packages" "$2"
-[[ -f "$props" ]] || fail "$1 holds no artifacts/version.props, so the version packed is not known"
-version="$(sed -nE 's|^ *<BdeDevVersion>([^<]+)</BdeDevVersion>$|\1|p' "$props")"
-[[ -n "$version" && -f "$packages/BdeDev.Templates.$version.nupkg" ]] || fail "version.props says '$version', which is not the version of the template pack in $packages"
+template="$(find "$packages" -name 'BdeDev.Templates.*.nupkg' -printf '%f\n')"
+[[ -n "$template" && "$template" != *$'\n'* ]] || fail "$packages holds no template pack, or more than one, so the version packed is not known"
+version="${template#BdeDev.Templates.}"
+version="${version%.nupkg}"
 
 mkdir -p artifacts
 rm -f artifacts/*.nupkg
-cp "$packages"/*.nupkg "$props" artifacts/
+cp "$packages"/*.nupkg artifacts/
+scripts/version-props.sh "$version"
 echo "take-pack: artifacts/ holds this Build's pack, $version"

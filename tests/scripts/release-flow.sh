@@ -861,27 +861,29 @@ expect "an empty list of cases is refused, not shared out as nothing" 1 "lists n
 
 echo "--- the pack each job of a Build takes"
 taker="$work/taker"
-mkdir -p "$taker/scripts" "$work/downloaded/out/build" "$work/downloaded/artifacts"
-cp "$source_root/scripts/take-pack.sh" "$source_root/scripts/packed-digests.sh" "$taker/scripts/"
-echo templates > "$work/downloaded/out/build/BdeDev.Templates.0.1.1.nupkg"
-echo opinion > "$work/downloaded/out/build/BdeDev.Opinion.0.1.1.nupkg"
-printf '<Project>\n  <PropertyGroup>\n    <BdeDevVersion>0.1.1</BdeDevVersion>\n  </PropertyGroup>\n</Project>\n' > "$work/downloaded/artifacts/version.props"
-build_digests="$(bash "$source_root/scripts/packed-digests.sh" write "$work/downloaded/out/build")"
+mkdir -p "$taker/scripts" "$work/downloaded"
+cp "$source_root/scripts/take-pack.sh" "$source_root/scripts/packed-digests.sh" "$source_root/scripts/version-props.sh" "$taker/scripts/"
+echo templates > "$work/downloaded/BdeDev.Templates.0.1.1.nupkg"
+echo opinion > "$work/downloaded/BdeDev.Opinion.0.1.1.nupkg"
+build_digests="$(bash "$source_root/scripts/packed-digests.sh" write "$work/downloaded")"
 take() { expect "$1" "$2" "$3" bash "$taker/scripts/take-pack.sh" "$work/downloaded" "$build_digests"; }
 mkdir -p "$taker/artifacts"
 echo stale > "$taker/artifacts/BdeDev.Opinion.0.0.9.nupkg"
 take "a job takes the pack its Build made" 0 "holds this Build's pack, 0.1.1"
 same "its artifacts folder then holds that pack and nothing older" "$(cd "$taker/artifacts" && find . -type f | sort | paste -sd' ' -)" \
   "./BdeDev.Opinion.0.1.1.nupkg ./BdeDev.Templates.0.1.1.nupkg ./version.props"
+same "and its version is the template pack's" "$(grep -c '<BdeDevVersion>0.1.1</BdeDevVersion>' "$taker/artifacts/version.props")" 1
 rm -rf "$taker/artifacts"
-echo more >> "$work/downloaded/out/build/BdeDev.Opinion.0.1.1.nupkg"
+echo more >> "$work/downloaded/BdeDev.Opinion.0.1.1.nupkg"
 take "a package that changed on the way is refused" 1 "BdeDev.Opinion.0.1.1.nupkg is not the file that was packed"
 text_check "and nothing of it is taken" test ! -e "$taker/artifacts"
-echo opinion > "$work/downloaded/out/build/BdeDev.Opinion.0.1.1.nupkg"
-sed -i 's/0\.1\.1/0.1.2/' "$work/downloaded/artifacts/version.props"
-take "a version that is not the pack's is refused" 1 "version.props says '0.1.2'"
-rm "$work/downloaded/artifacts/version.props"
-take "a pack with no version is refused" 1 "holds no artifacts/version.props"
+echo opinion > "$work/downloaded/BdeDev.Opinion.0.1.1.nupkg"
+echo '<Project><Import Project="elsewhere.targets" /></Project>' > "$work/downloaded/version.props"
+take "a version file handed over beside the packages is refused, never read" 1 "something other than a plain file named for a package: f version.props"
+rm "$work/downloaded/version.props"
+rm "$work/downloaded/BdeDev.Templates.0.1.1.nupkg"
+build_digests="$(bash "$source_root/scripts/packed-digests.sh" write "$work/downloaded")"
+take "a pack with no template pack has no version and is refused" 1 "holds no template pack"
 
 echo "--- the combinations a template.json produces"
 combinations_of() {
@@ -1524,6 +1526,10 @@ same "text check: each of them reports whatever failed before it in its job, so 
 same "text check: build.yml runs each suite in one job" \
   "$(grep -oE 'check-dotnet-major.sh|check-pins.sh|check-stamped-ci-restores.sh|release-flow.sh|working-directory: [A-Za-z./]+' "$workflow/build.yml" | sed 's/^working-directory: //' | paste -sd' ' -)" \
   "check-dotnet-major.sh check-pins.sh check-stamped-ci-restores.sh templates/WebApi samples/Todo release-flow.sh tests/BdeDev.Observability.Tests tests/BdeDev.Build.Analyzers.Tests tests/BdeDev.Ownership.Tests tests/BdeDev.Templates.Tests tests/BdeDev.Templates.Tests"
+text_check "build.yml resolves the commit once, in the pack job, which hands it over" \
+  has_all "$(job_block build.yml pack)" "ref: \${{ inputs.ref }}" "commit: \${{ steps.find.outputs.commit }}" "commit=\$(git rev-parse HEAD)"
+same "text check: every other job checks out that commit and never the ref it came from" \
+  "$(grep -cF "ref: \${{ inputs.ref }}" "$workflow/build.yml") $(grep -cF "ref: \${{ needs.pack.outputs.commit }}" "$workflow/build.yml") $(grep -c 'uses: actions/checkout@' "$workflow/build.yml")" "1 6 7"
 workers_job="$(job_block build.yml template-tests)"
 text_check "one red worker stops no other, and each runs the share shards.sh gives it" \
   has_all "$workers_job" "fail-fast: false" "WORKERS: \${{ strategy.job-total }}" "shards.sh assign TestResults/cases.txt \"\$WORKER\" \"\$WORKERS\" > TestResults/assigned.txt" "BDEDEV_TEMPLATE_TESTS_CASES: \${{ github.workspace }}/tests/BdeDev.Templates.Tests/TestResults/assigned.txt"
