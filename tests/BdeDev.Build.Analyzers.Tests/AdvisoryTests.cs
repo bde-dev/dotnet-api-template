@@ -54,6 +54,23 @@ public sealed class AdvisoryTests : IDisposable
         });
     }
 
+    [Theory]
+    [InlineData("<PackageReference Include=\"Newtonsoft.Json\" Version=\"12.0.1\" NoWarn=\"NU1903\" />")]
+    [InlineData("<PackageReference Include=\"Newtonsoft.Json\" Version=\"12.0.1\" nowarn=\"NU1903\" />")]
+    [InlineData("<PackageReference Include=\"Newtonsoft.Json\" Version=\"12.0.1\"><nowarn>NU1903</nowarn></PackageReference>")]
+    public async Task AHighAdvisoryHiddenOnItsReferenceFailsTheStepsAStampsCiRuns(string reference)
+    {
+        _fixture.Project("Fixture.Api", items: reference).Write("Fixture.Api/Clock.cs", Clock);
+
+        var restore = await _fixture.DotNetAsync(TestContext.Current.CancellationToken, "restore", "Fixture.Api/Fixture.Api.csproj");
+        var build = await _fixture.DotNetAsync(TestContext.Current.CancellationToken, "build", "Fixture.Api/Fixture.Api.csproj", "--no-restore", "-warnaserror");
+
+        AssertAdvisoriesWereRead(restore);
+        Assert.True(restore.ExitCode == 0, restore.Output);
+        Assert.NotEqual(0, build.ExitCode);
+        Assert.Contains("NoWarn (NU1903)", Assert.Single(build.Errors("BDE0004")), StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task ALowerAdvisoryIsAWarningAndTheBuildPassesWithWarningsAsErrorsToo()
     {
