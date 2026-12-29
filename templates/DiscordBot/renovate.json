@@ -1,0 +1,14 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "The bump path for the BdeDev opinion packages: they release in lockstep, so they move together in one PR. The Renovate instance that runs this needs a hostRule for nuget.pkg.github.com (username + a read:packages token); Directory.Packages.props and nuget.config carry everything else.",
+  "extends": ["config:recommended"],
+  "packageRules": [
+    {
+      "description": "BdeDev.* opinion packages: one grouped PR per release.",
+      "matchDatasources": ["nuget"],
+      "matchPackageNames": ["/^BdeDev\\./"],
+      "groupName": "BdeDev opinions",
+      "groupSlug": "bdedev-opinions"
+    }
+  ]
+}

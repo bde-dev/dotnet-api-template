@@ -1,0 +1,47 @@
+{
+  "$schema": "http://json.schemastore.org/template",
+  "author": "bde-dev",
+  "classifications": [
+    "Discord",
+    "Bot",
+    "OpenTelemetry"
+  ],
+  "identity": "BdeDev.Templates.DiscordBot",
+  "groupIdentity": "BdeDev.Templates.DiscordBot",
+  "name": "BdeDev Discord bot",
+  "shortName": "bde-discordbot",
+  "description": "Discord bot on the gateway, so it needs no public address: build-enforced coding standards, every command and button in its own trace, metrics and logs via OTLP, xUnit v3 tests with Discord faked in process, local collector compose. It runs on one bot token and one server id.",
+  "sourceName": "DiscordBotTemplate",
+  "preferNameDirectory": true,
+  "tags": {
+    "language": "C#",
+    "type": "project"
+  },
+  "symbols": {
+    "nameAsGiven": {
+      "type": "derived",
+      "valueSource": "name",
+      "valueTransform": "identity",
+      "replaces": "DiscordBotTemplate"
+    }
+  },
+  "sources": [
+    {
+      "rename": {
+        "nuget.stamp.config": "nuget.config"
+      },
+      "modifiers": [
+        {
+          "exclude": [
+            "**/bin/**",
+            "**/obj/**",
+            "**/.idea/**",
+            "**/.vs/**",
+            "**/TestResults/**",
+            "Directory.Build.targets"
+          ]
+        }
+      ]
+    }
+  ]
+}
