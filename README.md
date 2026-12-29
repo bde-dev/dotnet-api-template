@@ -587,7 +587,7 @@ context, so the HTTP client instrumentation starts no span for a log export.
 
 `AddDiscordBot` reads these keys through `IConfiguration` (`Discord__Token` as an environment
 variable) and checks them when the host starts, so a bot missing one it needs stops at boot with
-an error naming the key.
+an error naming the key. Give the token as the environment variable, never in a file you commit.
 
 | Key | Default |
 | --- | --- |
@@ -679,6 +679,10 @@ var close = poll.Components.Single(button => button.Label == "Close");
 var closed = await fixture.Discord.AnswerToAsync(await fixture.Discord.ButtonAsync(close.CustomId));
 Assert.Contains("Closed", closed.Text);
 ```
+
+Discord refuses a bot's whole command list when one name or description breaks its limits, and the bot
+runs on without its new commands. The fake does the same, and then every interaction a test sends throws,
+naming the command and the limit.
 
 `ReplyToAsync` returns the bot's first answer, a deferral included; `AnswerToAsync` returns the
 first one that shows a person something. `RepliesTo` holds every answer to one interaction,

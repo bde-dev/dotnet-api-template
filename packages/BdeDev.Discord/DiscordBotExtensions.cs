@@ -37,7 +37,7 @@ public static class DiscordBotExtensions
             .Configure<IConfiguration>(DiscordBotSettings.ReadInto)
             .Validate(
                 options => !string.IsNullOrWhiteSpace(options.Token),
-                $"{DiscordBotOptions.TokenKey} is not set: the bot cannot connect without its token.")
+                $"{DiscordBotOptions.TokenKey} is not set: the bot cannot connect without its token. Set the environment variable {DiscordBotOptions.TokenKey.Replace(":", "__", StringComparison.Ordinal)}, and keep the token out of every file you commit.")
             .Validate(
                 options => Enum.IsDefined(options.Registration),
                 $"{DiscordBotOptions.RegistrationKey} is not a registration scope: use {nameof(CommandRegistration.Guild)}, {nameof(CommandRegistration.Global)} or {nameof(CommandRegistration.Off)}.")

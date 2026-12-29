@@ -11,6 +11,7 @@ internal sealed class FakeDiscordApi : IDisposable
     private const string VersionPrefix = "/api/v10";
     private const string ApplicationRecordPath = "/applications/@me";
     private const int MissingAccess = 50001;
+    private const int InvalidFormBody = 50035;
 
     private readonly HttpListener _listener = new();
     private readonly Lock _gate = new();
@@ -20,6 +21,7 @@ internal sealed class FakeDiscordApi : IDisposable
     private HttpStatusCode _followUpRefusal;
     private int _followUpsToRefuse;
     private int _lastCommandId = 500;
+    private IReadOnlyList<string> _brokenCommandRules = [];
 
     public FakeDiscordApi()
     {
@@ -54,6 +56,17 @@ internal sealed class FakeDiscordApi : IDisposable
             lock (_gate)
             {
                 return [.. _requests];
+            }
+        }
+    }
+
+    public IReadOnlyList<string> BrokenCommandRules
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _brokenCommandRules;
             }
         }
     }
@@ -237,6 +250,12 @@ internal sealed class FakeDiscordApi : IDisposable
         {
             if (request.Method is "PUT")
             {
+                _brokenCommandRules = CommandRules.Broken(request.Body);
+                if (_brokenCommandRules.Count > 0)
+                {
+                    return Refused(HttpStatusCode.BadRequest, "Invalid Form Body", InvalidFormBody);
+                }
+
                 _commandLists[request.Path] = Registered(JsonNode.Parse(request.Body)?.AsArray() ?? []);
             }
 

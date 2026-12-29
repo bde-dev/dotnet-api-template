@@ -11,6 +11,8 @@ namespace BdeDev.Testing.Discord;
 /// <summary>
 /// Discord faked in process: a gateway the bot connects to and a REST API that records every request it sends.
 /// Give it to the bot with <see cref="DiscordExtensions.UseDiscord"/>, send what a person would do, and read what the bot answered.
+/// It refuses a registration that breaks Discord's limits on names and descriptions, as Discord does: whole, so no command of the
+/// bot's is new. Every interaction sent after that throws and names the limit.
 /// One fake serves one bot, and is disposed after the bot's host.
 /// </summary>
 public sealed class FakeDiscord : IDisposable
@@ -348,6 +350,11 @@ public sealed class FakeDiscord : IDisposable
     private async Task<SentInteraction> SendAsync(Func<SentInteraction, JsonObject> payload)
     {
         var connection = await _gateway.ReadyConnectionAsync();
+        if (_api.BrokenCommandRules is { Count: > 0 } broken)
+        {
+            throw new InvalidOperationException($"Discord refuses the bot's commands, all of them, so nobody could do this: {string.Join("; ", broken)}.");
+        }
+
         var id = Interlocked.Increment(ref _lastInteraction);
         var sent = new SentInteraction(id, $"seeded-interaction-token-{id}");
         connection.Dispatch("INTERACTION_CREATE", payload(sent));
