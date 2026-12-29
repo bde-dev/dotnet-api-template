@@ -10,6 +10,7 @@ internal sealed class GatewayConnection
 
     private readonly GatewayClient _client;
     private readonly HeartbeatWatch _connections;
+    private readonly TaskCompletionSource _firstSession = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     public GatewayConnection(GatewayClient client, HeartbeatWatch connections, IMeterFactory meters)
     {
@@ -27,11 +28,14 @@ internal sealed class GatewayConnection
 
     public bool IsIdle => _client.Status is WebSocketStatus.Disconnected;
 
+    public Task FirstSession => _firstSession.Task;
+
     public int? CloseStatus => _connections.CloseStatus;
 
     private ValueTask SessionAcceptedAsync()
     {
         _connections.SessionAccepted();
+        _firstSession.TrySetResult();
         return ValueTask.CompletedTask;
     }
 }

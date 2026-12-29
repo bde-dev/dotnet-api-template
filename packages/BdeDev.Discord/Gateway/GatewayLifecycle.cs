@@ -12,6 +12,7 @@ internal sealed partial class GatewayLifecycle(
     GatewayClient client,
     GatewayConnection connection,
     CommandRegistrar registrar,
+    InteractionsEndpointCheck endpoint,
     IHostApplicationLifetime lifetime,
     IOptions<GatewayClientOptions> options,
     OpenInteractions openInteractions,
@@ -47,6 +48,8 @@ internal sealed partial class GatewayLifecycle(
 
         client.Disconnect += ReportASessionDiscordEndedAsync;
         await ConnectAsync(stoppingToken);
+        await connection.FirstSession.WaitAsync(stoppingToken);
+        await endpoint.WarnWhenDiscordSendsInteractionsElsewhereAsync(stoppingToken);
     }
 
     private Task CloseOnceAsync(CancellationToken cancellationToken)

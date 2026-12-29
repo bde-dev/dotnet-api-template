@@ -22,6 +22,7 @@ internal static class GatewayServices
         services.AddSingleton<ITokenFactory, BotTokenFactory>();
         services.AddSingleton<GatewayConnection>();
         services.AddSingleton<CommandRegistrar>();
+        services.AddSingleton<InteractionsEndpointCheck>();
         services.AddHostedService<GatewayLifecycle>();
 
         services.AddHealthChecks().AddCheck<GatewayHealthCheck>(HealthCheckName, tags: [Health.ReadyTag]);

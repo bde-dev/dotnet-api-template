@@ -155,6 +155,13 @@ public sealed class FakeDiscord : IDisposable
         set => _gateway.Unreachable = value;
     }
 
+    /// <summary>The Interactions Endpoint URL on the application's own record, null for none. The fake still sends every interaction over the gateway.</summary>
+    public string? InteractionsEndpointUrl
+    {
+        get => _api.InteractionsEndpointUrl;
+        set => _api.InteractionsEndpointUrl = value;
+    }
+
     /// <summary>How long the first answer to an interaction takes to be accepted.</summary>
     public TimeSpan ReplyDelay
     {
@@ -173,6 +180,10 @@ public sealed class FakeDiscord : IDisposable
     /// <summary>Refuses command registration in a guild alone.</summary>
     /// <param name="status">The status it is refused with.</param>
     public void RefuseGuildRegistration(HttpStatusCode status) => _api.GuildRegistrationRefusal = status;
+
+    /// <summary>Refuses to show the application's own record.</summary>
+    /// <param name="status">The status it is refused with.</param>
+    public void RefuseApplicationRecord(HttpStatusCode status) => _api.ApplicationRecordRefusal = status;
 
     /// <summary>Refuses the first answer to every interaction.</summary>
     /// <param name="status">The status it is refused with.</param>
