@@ -1504,6 +1504,10 @@ same "text check: build.yml's jobs are the pack, the checks beside each other an
 advisories_job="$(job_block build.yml advisories)"
 text_check "the advisory check runs on the schedule alone and waits for no job, so a proven tree is checked too" \
   has_all "$advisories_job" "    if: github.event_name == 'schedule'" "scripts/check-advisories.sh templates/WebApi samples/Todo"
+same "text check: none of its steps can be skipped or fail unseen" "$(grep -E '^        if:|continue-on-error' <<<"$advisories_job" || true)" ""
+same "text check: the workers check their stamps for advisories on the schedule alone, so no release waits on one" \
+  "$(job_block build.yml template-tests | grep -B1 'run: .*scripts/check-advisories.sh' | head -1)" "        if: \${{ !cancelled() && steps.template-tests.outcome != 'skipped' && github.event_name == 'schedule' }}"
+same "text check: no other step of build.yml checks a graph for advisories" "$(grep -cE '^ +run: [./]*scripts/check-advisories.sh ' "$workflow/build.yml")" 2
 same "text check: and no job waits for it, since the proof job refuses a skipped one" "$(grep -cE '^    needs:.*advisories' "$workflow/build.yml")$(grep -c '^    needs:' <<<"$advisories_job" || true)" "00"
 same "text check: only the pack job packs for the checks beside it, and the advisory check for itself" \
   "$(grep -c 'scripts/pack.sh' "$workflow/build.yml") $(grep -c 'scripts/pack.sh' <<<"$(job_block build.yml pack)") $(grep -c 'scripts/pack.sh' <<<"$advisories_job")" "2 1 1"
