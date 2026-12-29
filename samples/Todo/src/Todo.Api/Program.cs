@@ -31,7 +31,6 @@ app.UseHttpFloor();
 app.MapApiReference();
 
 app.UseHttpsRedirection();
-app.UseAuthorization();
 app.UseRequestLogging();
 
 app.MapHealth();

@@ -3,15 +3,17 @@ namespace BdeDev.Api.Tests;
 public sealed class BodySizeTests
 {
     [Theory]
-    [InlineData("Production", "/notes", false)]
-    [InlineData("Production", "/notes", true)]
-    [InlineData("Production", "/ignores-its-body", false)]
-    [InlineData("Development", "/notes", false)]
-    [InlineData("Development", "/notes", true)]
-    public async Task ABodyOverTheCapAnswers413ProblemJsonAndNeverReachesTheHandler(string environment, string path, bool chunked)
+    [InlineData("Production", "/notes", false, false)]
+    [InlineData("Production", "/notes", true, false)]
+    [InlineData("Production", "/notes", false, true)]
+    [InlineData("Production", "/notes", true, true)]
+    [InlineData("Production", "/ignores-its-body", false, false)]
+    [InlineData("Development", "/notes", false, false)]
+    [InlineData("Development", "/notes", true, false)]
+    public async Task ABodyOverTheCapAnswers413ProblemJsonAndNeverReachesTheHandler(string environment, string path, bool chunked, bool http2)
     {
         await using var host = await FloorHost.StartAsync(environment, Tokens.None, $"{Floor.MaxBody}=64");
-        using var client = host.Client();
+        using var client = host.Client(http2: http2);
 
         using var response = await Floor.PostNoteAsync(client, bodyBytes: 65, path, chunked);
 
@@ -22,10 +24,12 @@ public sealed class BodySizeTests
     [Theory]
     [InlineData(64, false)]
     [InlineData(40, true)]
-    public async Task ABodyWithinTheCapReachesTheHandler(int bodyBytes, bool chunked)
+    [InlineData(64, false, true)]
+    [InlineData(64, true, true)]
+    public async Task ABodyWithinTheCapReachesTheHandler(int bodyBytes, bool chunked, bool http2 = false)
     {
         await using var host = await FloorHost.StartAsync($"{Floor.MaxBody}=64");
-        using var client = host.Client();
+        using var client = host.Client(http2: http2);
 
         using var response = await Floor.PostNoteAsync(client, bodyBytes, chunked: chunked);
 

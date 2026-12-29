@@ -10,7 +10,7 @@ public sealed class ForwardedHeadersTests
     [Theory]
     [InlineData("127.0.0.2")]
     [InlineData("127.0.0.2/32")]
-    [InlineData("10.0.0.0/8, 127.0.0.2")]
+    [InlineData("198.51.100.0/24, 127.0.0.2")]
     public async Task ANamedProxyIsBelieved(string trusted)
     {
         await using var host = await FloorHost.StartAsync($"{Floor.TrustedProxies}={trusted}");
@@ -89,6 +89,7 @@ public sealed class ForwardedHeadersTests
         var warning = Assert.Single(host.ProxyWarnings);
         Assert.Contains(Stranger, warning, StringComparison.Ordinal);
         Assert.DoesNotContain(Visitor, warning, StringComparison.Ordinal);
+        Assert.Contains("a stranger can send one too", warning, StringComparison.Ordinal);
     }
 
     [Theory]

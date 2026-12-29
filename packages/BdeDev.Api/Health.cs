@@ -1,5 +1,8 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 namespace BdeDev.Api;
 
@@ -14,7 +17,8 @@ public static class Health
 
     /// <summary>
     /// Maps <c>/health/live</c>, which answers while the process runs and runs no check, and
-    /// <c>/health/ready</c>, which runs every check tagged <see cref="ReadyTag"/>.
+    /// <c>/health/ready</c>, which runs every check tagged <see cref="ReadyTag"/>. Anyone may ask, so callers
+    /// share one run and its result for a second, and a run longer than five seconds counts as unhealthy.
     /// </summary>
     /// <param name="app">The built application.</param>
     public static WebApplication MapHealth(this WebApplication app)
@@ -23,10 +27,10 @@ public static class Health
         app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false })
             .AllowAnonymous()
             .DisableRateLimiting();
-        app.MapHealthChecks("/health/ready", new HealthCheckOptions
-        {
-            Predicate = check => check.Tags.Contains(ReadyTag),
-        }).AllowAnonymous().DisableRateLimiting();
+        app.Map("/health/ready", new SharedReadiness(app.Services.GetRequiredService<HealthCheckService>()).AnswerAsync)
+            .ExcludeFromDescription()
+            .AllowAnonymous()
+            .DisableRateLimiting();
         return app;
     }
 }

@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -45,7 +46,13 @@ public sealed class FloorHost : IAsyncDisposable
     public static Task<FloorHost> StartAsync(params string[] environment) =>
         StartAsync(Environments.Production, Tokens.None, environment);
 
-    public static async Task<FloorHost> StartAsync(string environmentName, Tokens tokens, params string[] environment)
+    public static Task<FloorHost> StartAsync(string environmentName, Tokens tokens, params string[] environment) =>
+        StartAsync(environmentName, tokens, service: null, environment);
+
+    public static Task<FloorHost> StartAsync(Service service, params string[] environment) =>
+        StartAsync(Environments.Production, Tokens.None, service, environment);
+
+    public static async Task<FloorHost> StartAsync(string environmentName, Tokens tokens, Service? service, params string[] environment)
     {
         var contentRoot = Directory.CreateTempSubdirectory("bdedev-api-").FullName;
         var scope = new ProcessEnvironmentScope(environment);
@@ -55,7 +62,7 @@ public sealed class FloorHost : IAsyncDisposable
         var started = false;
         try
         {
-            var app = Build(environmentName, contentRoot, certificate, tokens, issuer, received);
+            var app = Build(environmentName, contentRoot, certificate, tokens, issuer, received, service);
             await app.StartAsync(TestContext.Current.CancellationToken);
             started = true;
             return new FloorHost(app, scope, contentRoot, certificate, received) { Issuer = issuer };
@@ -69,18 +76,21 @@ public sealed class FloorHost : IAsyncDisposable
         }
     }
 
-    public HttpClient Client(string from = "127.0.0.1", bool https = false, string? hostName = null)
+    public HttpClient Client(string from = "127.0.0.1", bool https = false, string? hostName = null, bool http2 = false)
     {
         var scheme = https ? Uri.UriSchemeHttps : Uri.UriSchemeHttp;
-        var port = _app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses
+        int[] ports = [.. _app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses
             .Select(address => new Uri(address))
-            .Single(address => string.Equals(address.Scheme, scheme, StringComparison.Ordinal))
-            .Port;
+            .Where(address => string.Equals(address.Scheme, scheme, StringComparison.Ordinal))
+            .Select(address => address.Port)];
+        var port = http2 ? ports[^1] : ports[0];
         var handler = new SocketsHttpHandler { AllowAutoRedirect = false, ConnectCallback = (_, cancellation) => ConnectAsync(from, port, cancellation) };
         handler.SslOptions.RemoteCertificateValidationCallback = (_, presented, _, _) =>
             string.Equals(presented?.GetCertHashString(), _certificate.GetCertHashString(), StringComparison.Ordinal);
         var client = new HttpClient(handler) { BaseAddress = new Uri($"{scheme}://{hostName ?? PublicName}:{port}") };
-        client.DefaultRequestHeaders.ExpectContinue = true;
+        client.DefaultRequestHeaders.ExpectContinue = !http2;
+        client.DefaultRequestVersion = http2 ? HttpVersion.Version20 : HttpVersion.Version11;
+        client.DefaultVersionPolicy = HttpVersionPolicy.RequestVersionExact;
         return client;
     }
 
@@ -98,7 +108,7 @@ public sealed class FloorHost : IAsyncDisposable
         }
     }
 
-    private static WebApplication Build(string environmentName, string contentRoot, X509Certificate2 certificate, Tokens tokens, TestJwtIssuer issuer, Received received)
+    private static WebApplication Build(string environmentName, string contentRoot, X509Certificate2 certificate, Tokens tokens, TestJwtIssuer issuer, Received received, Service? service)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { ContentRootPath = contentRoot, EnvironmentName = environmentName });
         builder.Logging.ClearProviders();
@@ -107,6 +117,7 @@ public sealed class FloorHost : IAsyncDisposable
         {
             kestrel.Listen(IPAddress.Loopback, 0);
             kestrel.Listen(IPAddress.Loopback, 0, listen => listen.UseHttps(certificate));
+            kestrel.Listen(IPAddress.Loopback, 0, listen => listen.Protocols = HttpProtocols.Http2);
         });
         builder.AddApi<FloorHost>();
         if (tokens is not Tokens.None)
@@ -121,13 +132,11 @@ public sealed class FloorHost : IAsyncDisposable
                 options.Events = new JwtBearerEvents { OnTokenValidated = _ => throw new InvalidOperationException("the check failed") });
         }
 
+        service?.Services?.Invoke(builder);
         var app = builder.Build();
+        service?.BeforeFloor?.Invoke(app);
         app.UseHttpFloor();
-        if (tokens is not Tokens.None)
-        {
-            app.UseAuthorization();
-        }
-
+        service?.AfterFloor?.Invoke(app);
         app.MapHealth();
         app.MapGet("/ok", () => TypedResults.Ok("ok"));
         app.MapGet("/cached", (HttpContext http) =>
@@ -165,6 +174,11 @@ public sealed class FloorHost : IAsyncDisposable
         certificate.Dispose();
         Directory.Delete(contentRoot, recursive: true);
     }
+
+    public sealed record Service(
+        Action<WebApplicationBuilder>? Services = null,
+        Action<WebApplication>? BeforeFloor = null,
+        Action<WebApplication>? AfterFloor = null);
 
     public sealed record Note(string Text);
 

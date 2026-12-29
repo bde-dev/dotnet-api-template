@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
@@ -45,15 +46,23 @@ public static class HttpFloor
     /// request is not authenticated. An IPv6 client is counted by its /64, the smallest network one customer
     /// holds, so changing address within it brings no fresh allowance. A caller over either rate answers 429 with <c>Retry-After</c>.
     /// Each running instance keeps its own count, and the endpoints of <see cref="Health.MapHealth"/> have no rate.</item>
-    /// <item><c>HttpFloor__TrustedProxies</c>, none when unset: the comma-separated addresses or networks whose
-    /// <c>X-Forwarded-For</c> and <c>X-Forwarded-Proto</c> are believed. A service behind a proxy it does not
+    /// <item><c>HttpFloor__TrustedProxies</c>, none when unset: the comma-separated IP addresses of the proxies
+    /// whose <c>X-Forwarded-For</c> and <c>X-Forwarded-Proto</c> are believed. Name the proxy itself. A network
+    /// (address/length) is accepted, and every machine in it can then choose the address it is counted by. A service behind a proxy it does not
     /// name here sees the proxy as its one client, and logs one warning naming the proxy's address when a
-    /// forwarded header arrives from it. This setting alone decides, so
+    /// forwarded header arrives from it; a stranger can send one too, so check the address before naming it. This setting alone decides, so
     /// <c>ASPNETCORE_FORWARDEDHEADERS_ENABLED</c>, which believes every sender, has no effect.</item>
     /// </list>
     /// <para>
-    /// When an authentication scheme is registered the floor authenticates each request, so that it can count
-    /// by subject. The service calls <c>UseAuthorization</c> after it, and needs no <c>UseAuthentication</c> of its own.
+    /// The floor calls <c>UseAuthentication</c>, <c>UseRateLimiter</c> and <c>UseAuthorization</c> itself, the first and
+    /// last when their services are registered, so that a caller is counted by subject and a refused one is counted
+    /// too. A named rate policy the service registers works beside the floor's rate; the service adds no
+    /// <c>UseRateLimiter</c> of its own, which would count every request twice. A service that answers other origins
+    /// calls <c>UseCors</c> before the floor, because a preflight carries no token.
+    /// </para>
+    /// <para>
+    /// A <c>Content-Security-Policy</c> the service sets is kept, and <c>frame-ancestors 'none'</c> is added to one
+    /// that does not mention <c>frame-ancestors</c>.
     /// </para>
     /// </remarks>
     /// <param name="app">The built application.</param>
@@ -82,8 +91,14 @@ public static class HttpFloor
             app.UseAuthentication();
         }
 
-        app.UseRateLimiter(PerCaller(settings));
+        LimitEachCaller(app.Services.GetRequiredService<IOptions<RateLimiterOptions>>().Value, settings);
+        app.UseRateLimiter();
         app.Use((context, next) => RefuseOversizedBody(context, next, settings.MaxRequestBodyBytes));
+        if (app.Services.GetService<IAuthorizationHandlerProvider>() is not null)
+        {
+            app.UseAuthorization();
+        }
+
         return app;
     }
 
@@ -100,16 +115,25 @@ public static class HttpFloor
         options.Preload = false;
     }
 
-    private static RateLimiterOptions PerCaller(HttpFloorSettings settings) => new()
+    private static void LimitEachCaller(RateLimiterOptions options, HttpFloorSettings settings)
     {
-        RejectionStatusCode = StatusCodes.Status429TooManyRequests,
-        OnRejected = (rejected, _) =>
+        var perCaller = PerCaller(settings);
+        options.GlobalLimiter = options.GlobalLimiter is { } own ? PartitionedRateLimiter.CreateChained(perCaller, own) : perCaller;
+        options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+        var ownRefusal = options.OnRejected;
+        options.OnRejected = (rejected, cancellationToken) =>
         {
-            var wait = rejected.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter) ? retryAfter : _window;
-            rejected.HttpContext.Response.Headers.RetryAfter = Math.Max(1, Math.Ceiling(wait.TotalSeconds)).ToString(CultureInfo.InvariantCulture);
-            return ValueTask.CompletedTask;
-        },
-        GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, Caller>(context =>
+            if (rejected.Lease.TryGetMetadata(MetadataName.RetryAfter, out var wait))
+            {
+                rejected.HttpContext.Response.Headers.RetryAfter = Math.Max(1, Math.Ceiling(wait.TotalSeconds)).ToString(CultureInfo.InvariantCulture);
+            }
+
+            return ownRefusal?.Invoke(rejected, cancellationToken) ?? ValueTask.CompletedTask;
+        };
+    }
+
+    private static PartitionedRateLimiter<HttpContext> PerCaller(HttpFloorSettings settings) =>
+        PartitionedRateLimiter.Create<HttpContext, Caller>(context =>
         {
             var caller = CallerOf(context);
             return RateLimitPartition.GetFixedWindowLimiter(caller, _ => new FixedWindowRateLimiterOptions
@@ -117,8 +141,7 @@ public static class HttpFloor
                 PermitLimit = caller.IsSubject ? settings.RequestsPerMinutePerSubject : settings.RequestsPerMinutePerAddress,
                 Window = _window,
             });
-        }),
-    };
+        });
 
     private static Caller CallerOf(HttpContext context) =>
         context.User.Identity?.IsAuthenticated == true && context.User.FindFirst(SubjectClaim)?.Value is { Length: > 0 } subject
@@ -149,8 +172,16 @@ public static class HttpFloor
             return Task.CompletedTask;
         }
 
+        if (context.Features.Get<IHttpRequestBodyDetectionFeature>()?.CanHaveBody == true && context.Request.ContentLength is null && !HttpProtocol.IsHttp11(context.Request.Protocol))
+        {
+            KeepTheServersRefusalFromTheJsonReader(context.Request);
+        }
+
         return next(context);
     }
+
+    private static void KeepTheServersRefusalFromTheJsonReader(HttpRequest request) =>
+        request.Body = new BufferedStream(request.Body);
 
     private readonly record struct Caller(bool IsSubject, string Name);
 }

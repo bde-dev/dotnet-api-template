@@ -51,9 +51,19 @@ public static class Floor
         var body = opening + new string('a', bodyBytes - opening.Length - closing.Length) + closing;
         var request = new HttpRequestMessage(HttpMethod.Post, new Uri(path, UriKind.Relative))
         {
+            Version = client.DefaultRequestVersion,
+            VersionPolicy = client.DefaultVersionPolicy,
             Content = new StringContent(body, new System.Net.Http.Headers.MediaTypeHeaderValue("application/json")),
         };
-        request.Headers.TransferEncodingChunked = chunked;
+        if (chunked && client.DefaultRequestVersion == HttpVersion.Version11)
+        {
+            request.Headers.TransferEncodingChunked = true;
+        }
+        else if (chunked)
+        {
+            request.Content.Headers.ContentLength = null;
+        }
+
         return client.SendAsync(request, TestContext.Current.CancellationToken);
     }
 

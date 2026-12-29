@@ -56,9 +56,6 @@ app.UseHttpFloor();
 app.MapApiReference();
 
 app.UseHttpsRedirection();
-#if jwt
-app.UseAuthorization();
-#endif
 app.UseRequestLogging();
 
 app.MapHealth();

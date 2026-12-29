@@ -46,7 +46,7 @@ internal sealed class HttpFloorSettings
         return IPNetwork.TryParse(network, out var parsed) && parsed.PrefixLength > 0 && IsWrittenInFull(parsed, network)
             ? parsed
             : throw new InvalidOperationException(
-                $"{Section}:{nameof(TrustedProxies)} holds '{entry}'; name each proxy by its IP address or by a network such as 10.0.0.0/8, separated by commas, and never every address (/0).");
+                $"{Section}:{nameof(TrustedProxies)} holds '{entry}'; name each proxy itself by its IP address, such as 203.0.113.10, separated by commas. A network (address/length) trusts every machine in it to choose the address it is counted by, so name one only when nothing but proxies is in it; /0 is refused.");
     }
 
     private static bool IsWrittenInFull(IPNetwork parsed, string network) =>

@@ -48,6 +48,6 @@ internal sealed partial class HttpFloorProxies(IReadOnlyList<IPNetwork> trusted,
 
     [LoggerMessage(
         Level = LogLevel.Warning,
-        Message = "Ignored a forwarded header from {Sender}, which HttpFloor__TrustedProxies does not name. If that is this service's proxy, every anonymous visitor behind it shares one request rate until the setting names it. This is logged once.")]
+        Message = "Ignored a forwarded header from {Sender}, which HttpFloor__TrustedProxies does not name. If that is this service's proxy, every anonymous visitor behind it shares one request rate until the setting names it; a stranger can send one too, so check that the address is your proxy's before naming it. This is logged once.")]
     private static partial void LogUntrustedSender(ILogger logger, IPAddress sender);
 }

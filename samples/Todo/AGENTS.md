@@ -47,7 +47,7 @@ The health probes are outside this contract: they answer in plain text, the 503 
 
 ## The HTTP floor
 
-`UseHttpFloor` in `src/Todo.Api/Program.cs` comes from `BdeDev.Api` and is the first middleware, so every request meets it before this service's own code: security headers on every answer, HSTS outside Development, a cap on the request body (413), and a request rate for each caller (429 with `Retry-After`), who is the token's subject on an authenticated request and the client's address on any other. The health probes have no rate. This service sets no header, limit or policy itself. Enforced: `FloorTests`.
+`UseHttpFloor` in `src/Todo.Api/Program.cs` comes from `BdeDev.Api` and is the first middleware, so every request meets it before this service's own code: security headers on every answer, HSTS outside Development, a cap on the request body (413; a body with no declared length is refused as the handler reads past the cap, so a handler that never reads its body still runs), and a request rate for each caller (429 with `Retry-After`), who is the token's subject on an authenticated request and the client's address on any other. The health probes have no rate, and `/health/ready` shares one run of its checks between all callers for a second. The floor authenticates and authorizes when this service registers them, so `Program.cs` calls none of `UseAuthentication`, `UseAuthorization` and `UseRateLimiter`; `UseCors`, when a service needs it, goes before `UseHttpFloor`. This service sets no header, limit or policy itself. Enforced: `FloorTests`.
 
 Each limit has a default in the package and is changed by an environment variable, never by code. A value that cannot be used stops the service at start, naming the setting.
 
@@ -56,9 +56,9 @@ Each limit has a default in the package and is changed by an environment variabl
 | `HttpFloor__MaxRequestBodyBytes` | the largest request body, in bytes |
 | `HttpFloor__RequestsPerMinutePerSubject` | requests a minute for each token subject |
 | `HttpFloor__RequestsPerMinutePerAddress` | requests a minute for each client address, an IPv6 client counted by its /64 |
-| `HttpFloor__TrustedProxies` | the proxies whose `X-Forwarded-For` and `X-Forwarded-Proto` are believed: IP addresses or networks, separated by commas |
+| `HttpFloor__TrustedProxies` | the proxies whose `X-Forwarded-For` and `X-Forwarded-Proto` are believed: the IP address of each proxy itself, separated by commas |
 
-Behind a proxy or an ingress, set `HttpFloor__TrustedProxies`. Without it every visitor arrives from the proxy's address and shares one allowance, and a request the proxy received over HTTPS looks like plain HTTP; the service logs one warning naming the address when it ignores a forwarded header. Each running instance keeps its own count, so the rate a caller sees grows with the number of instances. The test fixtures lift the rate, because a suite is one caller.
+Behind a proxy or an ingress, set `HttpFloor__TrustedProxies`. Without it every visitor arrives from the proxy's address and shares one allowance, and a request the proxy received over HTTPS looks like plain HTTP; the service logs one warning naming the address when it ignores a forwarded header. A stranger can send that header too, so check that the address is the proxy's before naming it. Name the proxy, not the network it shares with other machines: a network is accepted, and any machine inside it can then choose the address it is counted by. Each running instance keeps its own count, so the rate a caller sees grows with the number of instances. The test fixtures lift the rate, because a suite is one caller.
 
 ## Adding a dependency
 
