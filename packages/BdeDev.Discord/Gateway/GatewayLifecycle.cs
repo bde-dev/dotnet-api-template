@@ -33,6 +33,19 @@ internal sealed partial class GatewayLifecycle(
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        try
+        {
+            await RegisterAndConnectAsync(stoppingToken);
+        }
+        catch (Exception exception) when (stoppingToken.IsCancellationRequested)
+        {
+            const string cutShort = "The host stopped before the bot had finished starting";
+            new FailureAccount(exception, redactor).WriteTo(logger, LogLevel.Debug, cutShort, cutShort);
+        }
+    }
+
+    private async Task RegisterAndConnectAsync(CancellationToken stoppingToken)
+    {
         await HostStartedAsync(stoppingToken);
         if (client.Token is MalformedToken)
         {
