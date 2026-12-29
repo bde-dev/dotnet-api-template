@@ -1,0 +1,25 @@
+# The pack this run's Build made, in artifacts/, with the SDK it was made with, so every
+# job of the Build tests the same packages and none packs its own.
+name: This Build's pack
+description: Install the pinned toolchain and put the packages this Build packed into artifacts/, byte for byte.
+
+inputs:
+  digests:
+    description: What scripts/packed-digests.sh write printed in the job that packed.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - uses: ./.github/actions/toolchain
+
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      with:
+        name: build-pack
+        path: build-pack
+
+    - name: The download is byte for byte what this Build packed
+      shell: bash
+      env:
+        PACKED_DIGESTS: ${{ inputs.digests }}
+      run: scripts/take-pack.sh build-pack "$PACKED_DIGESTS"

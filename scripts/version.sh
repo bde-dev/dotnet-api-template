@@ -44,13 +44,6 @@ fi
 
 [[ "$version" =~ $semver ]] || fail "derived '$version', which is not a semver"
 
-mkdir -p artifacts
-cat > artifacts/version.props <<EOF
-<Project>
-  <PropertyGroup>
-    <BdeDevVersion>$version</BdeDevVersion>
-  </PropertyGroup>
-</Project>
-EOF
+"$(dirname "$0")/version-props.sh" "$version"
 
 echo "$version"
