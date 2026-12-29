@@ -14,6 +14,8 @@
          and mode per category, the nullable context), wherever they were set. -->
   <PropertyGroup>
     <BdeDevHouseRules>true</BdeDevHouseRules>
+    <MSBuildWarningsAsErrors>$(MSBuildWarningsAsErrors);NU1903;NU1904</MSBuildWarningsAsErrors>
+    <MSBuildWarningsNotAsErrors>$(MSBuildWarningsNotAsErrors);NU1901;NU1902</MSBuildWarningsNotAsErrors>
   </PropertyGroup>
 
   <ItemGroup>
@@ -24,6 +26,8 @@
     <CompilerVisibleProperty Include="TreatWarningsAsErrors;CodeAnalysisTreatWarningsAsErrors;WarningsNotAsErrors" />
     <CompilerVisibleProperty Include="EnableNETAnalyzers;EnforceCodeStyleInBuild;Nullable" />
     <CompilerVisibleProperty Include="AnalysisLevel;AnalysisMode" />
+    <CompilerVisibleProperty Include="NuGetAudit;NuGetAuditLevel;NuGetAuditMode;EmitAssetsLogMessages" />
+    <CompilerVisibleProperty Include="BdeDevNuGetAuditSuppress;BdeDevMSBuildWarningsAsErrors;BdeDevMSBuildWarningsNotAsErrors;BdeDevMSBuildWarningsAsMessages" />
     <CompilerVisibleProperty Include="AnalysisLevelDesign;AnalysisLevelDocumentation;AnalysisLevelGlobalization;AnalysisLevelInteroperability;AnalysisLevelMaintainability;AnalysisLevelNaming;AnalysisLevelPerformance;AnalysisLevelReliability;AnalysisLevelSecurity;AnalysisLevelStyle;AnalysisLevelUsage" />
     <CompilerVisibleProperty Include="AnalysisModeDesign;AnalysisModeDocumentation;AnalysisModeGlobalization;AnalysisModeInteroperability;AnalysisModeMaintainability;AnalysisModeNaming;AnalysisModePerformance;AnalysisModeReliability;AnalysisModeSecurity;AnalysisModeStyle;AnalysisModeUsage" />
     <CompilerVisibleItemMetadata Include="Compile" MetadataName="BdeDevHandWritten" />
@@ -53,6 +57,10 @@
       <BdeDevIntermediateOutputPath>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)'))</BdeDevIntermediateOutputPath>
       <BdeDevProjectReferences>@(ReferencePath->WithMetadataValue('ReferenceSourceTarget', 'ProjectReference')->'%(Filename)')</BdeDevProjectReferences>
       <BdeDevLatestAnalysisLevel>$(_LatestAnalysisLevel)</BdeDevLatestAnalysisLevel>
+      <BdeDevNuGetAuditSuppress>@(NuGetAuditSuppress, ',')</BdeDevNuGetAuditSuppress>
+      <BdeDevMSBuildWarningsAsErrors>$([System.Text.RegularExpressions.Regex]::Replace('$(MSBuildWarningsAsErrors)', '[;,\s]+', ','))</BdeDevMSBuildWarningsAsErrors>
+      <BdeDevMSBuildWarningsNotAsErrors>$([System.Text.RegularExpressions.Regex]::Replace('$(MSBuildWarningsNotAsErrors)', '[;,\s]+', ','))</BdeDevMSBuildWarningsNotAsErrors>
+      <BdeDevMSBuildWarningsAsMessages>$([System.Text.RegularExpressions.Regex]::Replace('$(MSBuildWarningsAsMessages)', '[;,\s]+', ','))</BdeDevMSBuildWarningsAsMessages>
     </PropertyGroup>
 
     <ItemGroup>

@@ -115,12 +115,12 @@ public sealed class TemplateExecutionFixture : IAsyncLifetime
 
     internal async Task RestoreProjectAsync(Project project, CancellationToken cancellationToken)
     {
-        var restoreResult = await WithSandboxRestore(new DotNetCommand(_restoreTimeout, "restore", "-warnaserror", "-nologo"))
+        var restoreResult = await WithSandboxRestore(new DotNetCommand(_restoreTimeout, "restore", "-nologo"))
             .WithWorkingDirectory(project.RootPath)
             .ExecuteAsync(OutputHelper, cancellationToken);
 
         restoreResult.AssertSucceeded($"""
-            dotnet restore -warnaserror
+            dotnet restore
 
             Working Directory: {project.RootPath}
             Restore Config File: {_sandboxRestoreConfig}

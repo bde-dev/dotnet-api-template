@@ -24,3 +24,4 @@ BDE0018 | BdeDev.House | Error | ConfigSuppressionAnalyzer
 BDE0019 | BdeDev.House | Error | SuppressionAnalyzer
 BDE0020 | BdeDev.House | Error | RuleSetSettingsAnalyzer
 BDE0021 | BdeDev.House | Error | RawSqlAnalyzer
+BDE0023 | BdeDev.House | Error | RuleSetSettingsAnalyzer

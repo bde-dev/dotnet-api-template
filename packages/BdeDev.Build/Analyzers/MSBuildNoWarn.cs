@@ -23,14 +23,14 @@ internal static class MSBuildNoWarn
         var findings = new List<ConfigFinding>();
         foreach (var element in document.Descendants())
         {
-            if (string.Equals(element.Name.LocalName, "NoWarn", StringComparison.Ordinal))
+            if (string.Equals(element.Name.LocalName, "NoWarn", StringComparison.OrdinalIgnoreCase))
             {
                 Add(findings, element, element.Value);
             }
 
             foreach (var attribute in element.Attributes())
             {
-                if (string.Equals(attribute.Name.LocalName, "NoWarn", StringComparison.Ordinal))
+                if (string.Equals(attribute.Name.LocalName, "NoWarn", StringComparison.OrdinalIgnoreCase))
                 {
                     Add(findings, attribute, attribute.Value);
                 }

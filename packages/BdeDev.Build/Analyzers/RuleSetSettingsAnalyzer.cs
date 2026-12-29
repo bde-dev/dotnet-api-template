@@ -9,7 +9,7 @@ namespace BdeDev.Build.Analyzers;
 public sealed class RuleSetSettingsAnalyzer : DiagnosticAnalyzer
 {
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } =
-        [HouseDiagnostics.WarningsAsErrorsOff, HouseDiagnostics.AnalyzersOff, HouseDiagnostics.AnalysisLevelLowered, HouseDiagnostics.NullableLowered];
+        [HouseDiagnostics.WarningsAsErrorsOff, HouseDiagnostics.AnalyzersOff, HouseDiagnostics.AnalysisLevelLowered, HouseDiagnostics.NullableLowered, HouseDiagnostics.AdvisoryAuditTurnedDown];
 
     public override void Initialize(AnalysisContext context)
     {
