@@ -158,6 +158,11 @@ the .NET analysers switched off, a lower `AnalysisLevel`, the package advisory a
 arrive in the package too, so a project that drops its reference to `BdeDev.Build` drops the
 rules and the guards with it, and no check in the stamp requires that reference. A rule that is wrong changes here, for every consumer.
 
+The project-file rules read every `.props`, `.targets` and project file in the service's git checkout,
+imported or not, because a file nothing imports today can be imported tomorrow. So a repository that
+also holds an unrelated project is refused on that project's `NoWarn`. `bin`, `obj`, `node_modules` and
+another checkout nested inside this one, such as a worktree or a submodule, are not read.
+
 - A project's name is PascalCase, each dot-separated part an upper-case letter followed by
   letters and digits only (`BDE0022`), checked before anything else builds.
 - No comments in `.cs` files, tests included (`BDE0001`). The `BdeDev.*` packages keep `///`

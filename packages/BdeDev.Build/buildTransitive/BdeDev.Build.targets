@@ -25,8 +25,19 @@
     </PropertyGroup>
 
     <ItemGroup>
+      <_BdeDevGitMark Include="$(_BdeDevServiceRoot)**/.git;$(_BdeDevServiceRoot)**/.git/HEAD"
+                      Exclude="$(_BdeDevServiceRoot).git;$(_BdeDevServiceRoot).git/**;$(_BdeDevServiceRoot)**/bin/**;$(_BdeDevServiceRoot)**/obj/**;$(_BdeDevServiceRoot)**/node_modules/**" />
+      <_BdeDevNestedCheckout Include="@(_BdeDevGitMark->'%(RootDir)%(Directory)')" Condition="'%(Filename)%(Extension)' == '.git'" />
+      <_BdeDevNestedCheckout Include="@(_BdeDevGitMark->'%(RootDir)%(Directory)../')" Condition="'%(Filename)%(Extension)' == 'HEAD'" />
+    </ItemGroup>
+
+    <PropertyGroup>
+      <_BdeDevNestedGlobs>@(_BdeDevNestedCheckout->'%(FullPath)**')</_BdeDevNestedGlobs>
+    </PropertyGroup>
+
+    <ItemGroup>
       <_BdeDevHouseInput Include="$(_BdeDevServiceRoot)**/*.props;$(_BdeDevServiceRoot)**/*.targets;$(_BdeDevServiceRoot)**/*.*proj"
-                         Exclude="$(_BdeDevServiceRoot)**/bin/**;$(_BdeDevServiceRoot)**/obj/**;$(_BdeDevServiceRoot)**/.git/**;$(_BdeDevServiceRoot)**/node_modules/**"
+                         Exclude="$(_BdeDevServiceRoot)**/bin/**;$(_BdeDevServiceRoot)**/obj/**;$(_BdeDevServiceRoot)**/.git/**;$(_BdeDevServiceRoot)**/node_modules/**;$(_BdeDevNestedGlobs)"
                          BdeDevHouseInput="MSBuild" />
       <_BdeDevHouseInput Include="$(MSBuildProjectFullPath)" BdeDevHouseInput="MSBuild" />
       <_BdeDevHouseInput Include="@(EditorConfigFiles->'%(FullPath)')" BdeDevHouseInput="AnalyzerConfig" />
