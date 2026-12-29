@@ -158,6 +158,10 @@ jobs:
           dotnet format --verify-no-changes --no-restore
           dotnet test --solution Todo.slnx --no-build
 
+      - name: The sample's image builds from this Build's pack
+        if: ${{ !cancelled() && steps.pack.outcome == 'success' }}
+        run: docker build --build-context repository=. -f samples/Todo/src/Todo.Api/Dockerfile samples/Todo
+
   release-flow:
     needs: pack
     if: needs.pack.outputs.proven == 'false'
