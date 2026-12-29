@@ -76,10 +76,13 @@ hold_to_plain_files() {
 }
 
 unpack() {
-  local package="$1" into="$2" specs
+  local package="$1" into="$2" specs entries unpacked
   hold_to_plain_files "$package"
   mkdir -p "$into"
   unzip -q -o "$package" -d "$into" || fail "$package is not a package"
+  entries="$(unzip -Z1 "$package" | wc -l)" || fail "the entries of $package cannot be counted"
+  unpacked="$(find "$into" -type f -printf x | wc -c)" || fail "what $package unpacks to cannot be counted"
+  [[ "$entries" == "$unpacked" ]] || fail "$package holds $entries entries and unpacks to $unpacked files"
   specs="$(find "$into" -maxdepth 1 -name '*.nuspec')"
   [[ "$(sed '/^$/d' <<<"$specs" | wc -l)" == 1 ]] || fail "$package holds $(sed '/^$/d' <<<"$specs" | wc -l) nuspecs at its root, not one"
   echo "$specs"

@@ -274,7 +274,7 @@ that place the central file), not the text of a line:
   template's and the sample's included; an opinion package dependency without `PrivateAssets="none"`; a testing twin
   that misses `BdeDev.Testing` or a base, or references a package its bases already bring,
   read from their restored `project.assets.json`; a Contracts project that references
-  anything but `BdeDev.Messaging.Contracts`, or that package bringing EF Core, Npgsql,
+  anything but `BdeDev.Messaging.Contracts` and the private `BdeDev.Build`, or that package bringing EF Core, Npgsql,
   Serilog or OpenTelemetry; and, through the stamp's own check, a stamp or sample pin that is
   neither `BdeDev.*` nor listed, or a listed entry at two versions or used nowhere. A
   package version written as text inside a C# source (a test that generates a project file)
@@ -335,7 +335,8 @@ changed, stamp the new version beside your project with the same name and symbol
     (Wolverine's identity attributes), which live in `WolverineFx`, so a service that consumes the
     contracts takes that library and what it depends on, `Microsoft.Extensions.Hosting` and its
     logging providers among them. It takes no EF Core, Npgsql, Serilog or OpenTelemetry.
-    `BdeDev.Messaging` references it.
+    `BdeDev.Messaging` references it. The project also takes `BdeDev.Build`, as every project of
+    a stamp does, and keeps it private, so the contracts pass no house rule on.
   - `BdeDev.Testing*`: fixtures for the host, Postgres, Valkey and JWT. Each twin references
     its base opinion package and `BdeDev.Testing`.
 - `tests/` holds the packages' own tests, which `build.yml` runs beside the in-place
@@ -352,7 +353,9 @@ changed, stamp the new version beside your project with the same name and symbol
 - `samples/Todo/` is the reference consumer: a stamped project grown into a real slice,
   restored from `artifacts/` at the version of the last pack. Its pins read `$(BdeDevVersion)`
   like the template's, and its `Directory.Build.targets` supplies the property, so it is not
-  a byte-for-byte stamp.
+  a byte-for-byte stamp. Its image takes the packages and the version file from a second build
+  context: from `samples/Todo`, after `scripts/pack.sh`, run
+  `docker build --build-context repository=../.. -f src/Todo.Api/Dockerfile .`
 - `scripts/pack.sh` packs every package and the template pack into `artifacts/`, which the
   repo `nuget.config` serves to in-place builds, at the version `scripts/version.sh` derives
   from the release tags. `check-pins.sh` holds every third-party version
@@ -387,7 +390,8 @@ else: run `scripts/pack.sh` first, then `dotnet test` in the project's folder.
 
 - **Execution tests** stamp every supported combination of the template's choice symbols, read
   from `template.json` and generated as their full product, with only the combinations that
-  stamp the same project as another pruned; `--benchmarks` has one case, on the stamp with every
+  stamp the same project as another pruned, each stamped once beside that other and compared with
+  it byte for byte; `--benchmarks` has one case, on the stamp with every
   other symbol set. Each case stamps from a custom hive the template is installed into from
   `artifacts/`, checks the agent files with `scripts/check-agent-files.sh`, checks that every
   `BdeDev.*` version written in a stamped project file is the version of the pack and that no
@@ -589,10 +593,10 @@ stamp pins exactly the pack it came from and never names the property, and a new
 needs no change to the pack's project file. The repository's own projects, the in-place
 template and the sample read `artifacts/version.props` through `BdeDevVersion.props`, which no
 stamp carries; a build or pack started before `scripts/pack.sh` has run stops with an error
-that says to run it. Each pack deletes the `BdeDev.*` packages at its version from the NuGet
-global packages folder before it packs, because two commits at the same height above a
-release derive the same version, and a restore would otherwise take the other commit's
-copy.
+that says to run it. The same file has them restore into the checkout's own `obj/packages/`,
+whatever `NUGET_PACKAGES` says, and each pack first deletes the `BdeDev.*` packages there:
+two commits at the same height above a release derive the same version, so from a folder that
+checkouts share, or that keeps an earlier pack, a restore would take the other copy.
 
 A release is two tags on one commit of `main`, and nothing is uploaded by hand: first a
 release candidate `v<version>-rc.<n>`, then, once the candidate's canary is green, the
