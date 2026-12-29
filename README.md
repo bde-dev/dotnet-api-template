@@ -203,6 +203,7 @@ sample, each consuming the one before and none pinning again. A new dependency t
    | `--cache hybrid` | `BdeDev.Caching` | |
    | `--cache valkey` | `BdeDev.Caching.Valkey` | `BdeDev.Testing.Valkey` |
    | `--messaging wolverine` | `BdeDev.Messaging` | |
+   | a Discord bot | `BdeDev.Discord` | `BdeDev.Testing.Discord` |
    | message records in a Contracts project | `BdeDev.Messaging.Contracts` | |
    | `--benchmarks` | `BdeDev.Benchmarks` | |
 
@@ -322,18 +323,29 @@ changed, stamp the new version beside your project with the same name and symbol
     `BdeDev.Data.Postgres`'s `AddDatabase` always registers the context's options as a
     singleton, on every stamp with a database, because a message bus builds contexts outside
     a request; the context itself stays scoped.
+  - `BdeDev.Discord`: a Discord bot on NetCord, wired by one call, `AddDiscordBot`, in which the
+    app declares its command, button, select menu and modal modules. Text, user, role, mentionable
+    and channel select menus each have their own declaration. The bot connects out over
+    Discord's gateway, so it needs no public endpoint; see
+    [Discord bot settings](#discord-bot-settings). NetCord is a prerelease and this package
+    ships at the same stable version as every other, so `BdeDev.Build` lifts the pack error for
+    a prerelease dependency (`NU5104`) for the package id `BdeDev.Discord` and no other.
   - `BdeDev.Messaging.Contracts`: what a Contracts project needs to declare its messages
     (Wolverine's identity attributes), which live in `WolverineFx`, so a service that consumes the
     contracts takes that library and what it depends on, `Microsoft.Extensions.Hosting` and its
     logging providers among them. It takes no EF Core, Npgsql, Serilog or OpenTelemetry.
     `BdeDev.Messaging` references it.
-  - `BdeDev.Testing*`: fixtures for the host, Postgres, Valkey and JWT. Each twin references
-    its base opinion package and `BdeDev.Testing`.
+  - `BdeDev.Testing*`: fixtures for the host, Postgres, Valkey, JWT and Discord. Each twin references
+    its base opinion package and `BdeDev.Testing`. `BdeDev.Testing.Discord` fakes Discord in
+    process; see [Testing a Discord bot](#testing-a-discord-bot).
 - `tests/` holds the packages' own tests, which `build.yml` runs beside the in-place
   template and the sample, from one pack: `BdeDev.Observability.Tests` boots real hosts
   through `ConfigureObservability` against an in-process OTLP receiver, a listener that never
   answers and a Testcontainers OpenTelemetry Collector (pinned image, read back through its
   file exporter); `BdeDev.Ownership.Tests` proves ownership against a real Postgres;
+  `BdeDev.Discord.Tests` drives the real gateway client through `BdeDev.Testing.Discord`, so it
+  needs no token and no connection to Discord, and starts the small bot in
+  `BdeDev.Discord.Tests.Bot` through `ApiFixture` as a consumer's tests do;
   `BdeDev.Build.Analyzers.Tests` proves each house rule both ways, in memory and through real
   builds.
 - `tests/BdeDev.Templates.Tests` proves the template pack in `artifacts/`, shared out
@@ -430,7 +442,7 @@ during the run changes nothing. All of them test the same bytes on the same tree
 
 - `applications` runs the pin checks, the in-place template and the sample.
 - `release-flow` runs the script tests.
-- `observability` runs its package's suite.
+- `observability` and `discord` each run their package's suite.
 - `analysers` runs the analyser and ownership suites and checks the format of the template tests.
 - `template-tests` runs the template tests on several workers, three for the default layer and
   five for the full one.
@@ -542,6 +554,90 @@ about three timeouts.
 
 A service does not trace its own telemetry: the log sink's HTTP handler propagates no trace
 context, so the HTTP client instrumentation starts no span for a log export.
+
+## Discord bot settings
+
+`AddDiscordBot` reads these keys through `IConfiguration` (`Discord__Token` as an environment
+variable) and checks them when the host starts, so a bot missing one it needs stops at boot with
+an error naming the key.
+
+| Key | Default |
+| --- | --- |
+| `Discord:Token` | none; the host does not start without it |
+| `Discord:GuildId` | none; the host does not start without it while `Discord:Registration` is `Guild` |
+| `Discord:Registration` | `Guild`; one of `Guild`, `Global`, `Off` |
+
+`Discord:Registration` says where a starting bot registers its commands: in the one guild
+`Discord:GuildId` names, in the application's global list, which registering replaces whole, or
+nowhere. The default is one guild because an application's global commands are shared by every
+guild it is installed in.
+
+NetCord's own settings (`ConfigureDiscordGateway`, `ConfigureApplicationCommands`,
+`ConfigureComponentInteractions`) can be set before or after `AddDiscordBot`. The package applies its
+own last: it wraps the REST transport and gateway connection the app chose, so token redaction, spans
+and acknowledgement tracking stay, and it alone decides command registration, when the bot connects
+and what answers a failure. A REST logger the app sets is replaced by one that writes to the
+host's logging, because NetCord hands it addresses with the tokens in them.
+
+A person whose command or click fails reads one generic sentence and the trace id; a person a
+precondition refuses reads that precondition's own message, so write it for them.
+
+### What a failure leaves in telemetry
+
+A failed interaction is recorded, on its span and in one Error log line, by the exception's type, its
+stack trace frames and the types of its causes. The exception's message is left out, and so is each
+cause's, because a message can quote what a person typed, in a form no search would recognise. In its
+place the record says that it was left out and how to allow it. The span also has the ids of the
+interaction, person, guild and channel, and the calls the handler made are its child spans, so the
+trace id a person quotes still leads to what happened.
+
+Allow the messages of a type whose text never quotes a person, one you wrote yourself for example:
+
+```csharp
+builder.AddDiscordBot(bot => bot
+    .Commands<PollCommands>()
+    .AllowExceptionMessages<PollClosedException>());
+```
+
+- It covers that exact type. A type derived from it needs its own line, so allowing `Exception` allows
+  only a plain `Exception`.
+- Each cause is judged by its own type, whatever the exception around it is. An allowed message is
+  recorded as written, so a type that copies its cause's message into its own should not be allowed.
+- `AggregateException` and types derived from it are refused, because their message repeats those of
+  their causes. Allow the causes' types instead.
+- The bot's token and the interaction's token are removed from an allowed message.
+
+This covers what `AddDiscordBot` records. A line the app logs itself, and the address of a call its
+handler makes to another service, are recorded as the app wrote them.
+
+### Testing a Discord bot
+
+A bot's tests give their own `Program` to `ApiFixture` and point it at a `FakeDiscord`, which
+sends what a person would do and records every request the bot makes:
+
+```csharp
+public sealed class BotFixture : ApiFixture<Program>
+{
+    public FakeDiscord Discord { get; } = new();
+
+    public override async ValueTask DisposeAsync()
+    {
+        await base.DisposeAsync();
+        Discord.Dispose();
+    }
+
+    protected override void ConfigureWebHost(IWebHostBuilder builder) => builder.UseDiscord(Discord);
+}
+
+var poll = await fixture.Discord.AnswerToAsync(await fixture.Discord.SlashCommandAsync("poll"));
+var close = poll.Components.Single(button => button.Label == "Close");
+var closed = await fixture.Discord.AnswerToAsync(await fixture.Discord.ButtonAsync(close.CustomId));
+Assert.Contains("Closed", closed.Text);
+```
+
+`ReplyToAsync` returns the bot's first answer, a deferral included; `AnswerToAsync` returns the
+first one that shows a person something. `RepliesTo` holds every answer to one interaction,
+`ChannelMessages` what the bot posted in a channel by itself, and `Requests` everything.
 
 ## Versions and releasing
 
