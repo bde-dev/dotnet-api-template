@@ -67,6 +67,7 @@ public class PostgresApiFixture<TEntryPoint> : ApiFixture<TEntryPoint>
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
+        base.ConfigureWebHost(builder);
         builder.UseSetting($"ConnectionStrings:{ConnectionStringName}", ConnectionString);
     }
 }

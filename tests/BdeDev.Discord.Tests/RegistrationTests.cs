@@ -117,7 +117,7 @@ public sealed class RegistrationTests
 
         Assert.Single(discord.Registrations);
         Assert.Empty(discord.GuildCommands);
-        Assert.True(await BecomesReadyAsync(host), "The bot never became ready after its registration was refused.");
+        Assert.True(await host.BecomesAsync(HttpStatusCode.OK, FakeDiscord.Patience), "The bot never became ready after its registration was refused.");
         Assert.False(host.Stopping);
     }
 
@@ -149,23 +149,6 @@ public sealed class RegistrationTests
         Assert.Equal("403", error.Attributes["http.response.status_code"]);
         Assert.Equal("50001", error.Attributes["discord.error.code"]);
         Assert.DoesNotContain(TelemetryText.Of(host), text => text.Contains("Missing Access", StringComparison.Ordinal));
-    }
-
-    private static async Task<bool> BecomesReadyAsync(DiscordHost host)
-    {
-        var giveUpAt = DateTime.UtcNow + FakeDiscord.Patience;
-        while (DateTime.UtcNow < giveUpAt)
-        {
-            using var ready = await host.Http.GetAsync(new Uri("/health/ready", UriKind.Relative), TestContext.Current.CancellationToken);
-            if (ready.StatusCode is HttpStatusCode.OK)
-            {
-                return true;
-            }
-
-            await Task.Delay(50, TestContext.Current.CancellationToken);
-        }
-
-        return false;
     }
 
     [Theory]
@@ -214,7 +197,7 @@ public sealed class RegistrationTests
 
         clock.Advance(TimeSpan.FromSeconds(1));
         await discord.WaitUntilConnectedAsync();
-        Assert.True(await BecomesReadyAsync(host), "The bot never became ready after it gave the registration up.");
+        Assert.True(await host.BecomesAsync(HttpStatusCode.OK, FakeDiscord.Patience), "The bot never became ready after it gave the registration up.");
         await host.StopAndFlushAsync();
         Assert.StartsWith("The application commands could not be registered", Assert.Single(ErrorLines.OfTheBot(host.Telemetry)).Body, StringComparison.Ordinal);
     }

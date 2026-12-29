@@ -108,6 +108,13 @@ are open too), but the example todos belong to nobody: every caller with a valid
 completes the same ones. The stamped `AGENTS.md` says how to give rows an owner, and
 `samples/Todo` does it. Without the symbol every route is open to anyone who can reach it.
 
+**Every stamp stands behind the HTTP floor**, one call into `BdeDev.Api`; the stamped
+`AGENTS.md` lists what it does and its settings, and a service behind a proxy has one to set. A
+body with no declared length answers 413 when the handler reads past the cap, so a handler that
+never reads its body still runs. A service that needs `UsePathBase` and `UseRouting` calls them
+before `UseHttpFloor`, which has to know the endpoint to leave the health probes unlimited; it
+refuses to start when `UseRouting` comes after.
+
 **`compose.yaml` is for one developer's machine.** It runs the API in Development over plain HTTP
 with a known database password, so it publishes every port on `127.0.0.1` only; TLS is for
 whatever you put in front of a deployed service. Its image build restores from the feed, so it
@@ -205,7 +212,7 @@ sample, each consuming the one before and none pinning again. A new dependency t
 
    | Concern | Package | Testing twin |
    |---|---|---|
-   | always-on API surface (OpenAPI, Scalar, problem+json, health, validation) | `BdeDev.Api` | |
+   | always-on API surface (OpenAPI, Scalar, HTTP floor, problem+json, health, validation) | `BdeDev.Api` | |
    | observability | `BdeDev.Observability` | |
    | `--auth jwt` | `BdeDev.Auth` | `BdeDev.Testing.Jwt` |
    | `--database postgres` | `BdeDev.Data.Postgres` | `BdeDev.Testing.Postgres` |
@@ -352,7 +359,9 @@ changed, stamp the new version beside your project with the same name and symbol
   template and the sample, from one pack: `BdeDev.Observability.Tests` boots real hosts
   through `ConfigureObservability` against an in-process OTLP receiver, a listener that never
   answers and a Testcontainers OpenTelemetry Collector (pinned image, read back through its
-  file exporter); `BdeDev.Ownership.Tests` proves ownership against a real Postgres;
+  file exporter); `BdeDev.Api.Tests` holds the HTTP floor over a real Kestrel, with sockets bound
+  to other loopback addresses as proxies and strangers, and runs the in-place template with every
+  symbol behind it; `BdeDev.Ownership.Tests` proves ownership against a real Postgres;
   `BdeDev.Discord.Tests` drives the real gateway client through `BdeDev.Testing.Discord`, so it
   needs no token and no connection to Discord, and starts the small bot in
   `BdeDev.Discord.Tests.Bot` through `ApiFixture` as a consumer's tests do;
@@ -402,7 +411,7 @@ else: run `scripts/pack.sh` first, then `dotnet test` in the project's folder.
   from `template.json` and generated as their full product, with only the combinations that
   stamp the same project as another pruned, each stamped once beside that other and compared with
   it byte for byte; `--benchmarks` has one case, on the stamp with every
-  other symbol set. Each case stamps from a custom hive the template is installed into from
+  other symbol set. The default stamp also runs its own `FloorTests` in the default layer. Each case stamps from a custom hive the template is installed into from
   `artifacts/`, checks the agent files with `scripts/check-agent-files.sh`, checks that every
   `BdeDev.*` version written in a stamped project file is the version of the pack and that no
   stamped file names `BdeDevVersion`, restores and builds with warnings as errors, then stamps the
@@ -601,6 +610,10 @@ clicks there and none over the gateway, so a bot on it registers its commands, r
 hears a person. The bot reads its application's record once it is connected and writes one Warning when the
 field is set. Readiness stays as it is, because the connection is sound and a restart would not help.
 
+A bot maps `MapHealth` and calls no `UseHttpFloor`: it answers nothing but the two probes, which take no input
+and have no request rate even behind the floor. A bot that serves routes of its own needs `AddApi` and the
+floor like any other service.
+
 Call `AddDiscordBot` once and declare every module in it; a second call is refused. Interaction handlers an
 app adds to NetCord itself, for a context type of its own, are outside the package.
 
@@ -666,7 +679,11 @@ public sealed class BotFixture : ApiFixture<Program>
         Discord.Dispose();
     }
 
-    protected override void ConfigureWebHost(IWebHostBuilder builder) => builder.UseDiscord(Discord);
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        base.ConfigureWebHost(builder);
+        builder.UseDiscord(Discord);
+    }
 }
 
 var poll = await fixture.Discord.AnswerToAsync(await fixture.Discord.SlashCommandAsync("poll"));

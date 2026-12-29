@@ -7,6 +7,7 @@ public sealed class InvalidTokenTests
     private const string Secret = "seeded-secret-part";
     private const int ReadinessProbes = 3;
 
+    private static readonly TimeSpan _longerThanAReadinessResultIsShared = TimeSpan.FromMilliseconds(1100);
     private static readonly TimeSpan _longEnoughForNetCordsImmediateReconnect = TimeSpan.FromSeconds(1);
 
     [Theory]
@@ -104,6 +105,7 @@ public sealed class InvalidTokenTests
 
         for (var probe = 1; probe <= ReadinessProbes; probe++)
         {
+            await Task.Delay(_longerThanAReadinessResultIsShared, TestContext.Current.CancellationToken);
             using var ready = await host.Http.GetAsync(new Uri("/health/ready", UriKind.Relative), TestContext.Current.CancellationToken);
             Assert.Equal(HttpStatusCode.ServiceUnavailable, ready.StatusCode);
             Assert.True(await OtlpReceiver.WaitForAsync(() => ErrorLines.OfTheProbes(host.Telemetry).Count == probe, FakeDiscord.Patience));

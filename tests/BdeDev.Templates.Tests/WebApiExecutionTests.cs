@@ -149,6 +149,17 @@ public sealed partial class WebApiExecutionTests : IClassFixture<TemplateExecuti
     }
 
     [Fact]
+    public async Task TheDefaultStampPassesItsOwnFloorTests()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var project = await _fixture.CreateProjectAsync("FloorAlone", [], cancellationToken);
+        await _fixture.RestoreProjectAsync(project, cancellationToken);
+        await _fixture.BuildProjectAsync(project, cancellationToken);
+        await _fixture.RunStampedTestsAsync(project, "FloorTests", cancellationToken);
+        await _fixture.AssertStampUntouchedAsync(project, cancellationToken);
+    }
+
+    [Fact]
     public async Task AJwtStampStartsOnTheVariablesItsOwnComposeFilePasses()
     {
         var cancellationToken = TestContext.Current.CancellationToken;

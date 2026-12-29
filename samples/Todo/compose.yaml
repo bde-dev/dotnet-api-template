@@ -1,13 +1,12 @@
-# What the API needs for a local run: Postgres, Valkey and an OTel collector whose debug
-# exporter prints all three signals to stdout, so telemetry is verifiable air-gapped. The
-# api service is a stamp's; its image does not build from this folder (see AGENTS.md).
+# The API and what it needs for a local run: Postgres, Valkey and an OTel collector whose debug
+# exporter prints all three signals to stdout, so telemetry is verifiable air-gapped.
 services:
   api:
     build:
       context: .
       dockerfile: src/Todo.Api/Dockerfile
-      secrets:
-        - github_token
+      additional_contexts:
+        repository: ../..
     ports:
       - "127.0.0.1:8080:8080"
     environment:
@@ -53,8 +52,3 @@ services:
     ports:
       - "127.0.0.1:4317:4317" # OTLP gRPC
       - "127.0.0.1:4318:4318" # OTLP HTTP
-
-secrets:
-  # read:packages token for the BdeDev.* feed; see nuget.config
-  github_token:
-    environment: GITHUB_TOKEN

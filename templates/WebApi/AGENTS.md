@@ -65,9 +65,24 @@ That run reads the issuer from `Authentication__Schemes__Bearer__Authority` and 
 
 ## Error contract
 
-An error answers RFC 9457 problem+json to a client that accepts JSON. `AddApi` (which registers problem details), `UseExceptionHandler` and `UseStatusCodePages` in `src/WebApiTemplate.Api/Program.cs` turn bare status results and unhandled exceptions into problem bodies; the validation filter returns 400 with one `errors` entry per field. Handlers return `TypedResults.NotFound()` or `TypedResults.Problem(statusCode: ...)` and never build an error body by hand. A domain exception that needs a status other than 500 maps in one `IExceptionHandler` registered with `AddExceptionHandler` after `AddApi`. Enforced: the problem+json assertions in `TodosTests`.
+An error answers RFC 9457 problem+json to a client that accepts JSON. `AddApi` (which registers problem details) and `UseHttpFloor` in `src/WebApiTemplate.Api/Program.cs` turn bare status results and unhandled exceptions into problem bodies; the validation filter returns 400 with one `errors` entry per field. Handlers return `TypedResults.NotFound()` or `TypedResults.Problem(statusCode: ...)` and never build an error body by hand. A domain exception that needs a status other than 500 maps in one `IExceptionHandler` registered with `AddExceptionHandler` after `AddApi`. Enforced: the problem+json assertions in `TodosTests`.
 
 The health probes are outside this contract: they answer in plain text, the 503 of a failing readiness check included. Three other kinds of error carry no problem body, so a client reads the status first: one answered to a request whose `Accept` header admits no JSON, one the server refuses before the middleware runs (malformed HTTP, headers over the limit), and one raised after the response has started.
+
+## The HTTP floor
+
+`UseHttpFloor` in `src/WebApiTemplate.Api/Program.cs` comes from `BdeDev.Api` and is the first middleware, so every request meets it before this service's own code: security headers on every answer, HSTS outside Development, a cap on the request body (413; a body with no declared length is refused as the handler reads past the cap, so a handler that never reads its body still runs), and a request rate for each caller (429 with `Retry-After`), who is the token's subject on an authenticated request and the client's address on any other. The health probes have no rate, and `/health/ready` shares one run of its checks between all callers for a second. The floor authenticates and authorizes when this service registers them, so `src/WebApiTemplate.Api/Program.cs` calls none of `UseAuthentication`, `UseAuthorization` and `UseRateLimiter`; `UsePathBase`, `UseRouting` and `UseCors`, when a service needs them, go before `UseHttpFloor`, and the service refuses to start when `UseRouting` comes after it. This service sets no header, limit or policy itself. Enforced: `FloorTests`.
+
+Each limit has a default in the package and is changed by an environment variable, never by code. A value that cannot be used stops the service at start, naming the setting.
+
+| Variable | Sets |
+|---|---|
+| `HttpFloor__MaxRequestBodyBytes` | the largest request body, in bytes |
+| `HttpFloor__RequestsPerMinutePerSubject` | requests a minute for each token subject |
+| `HttpFloor__RequestsPerMinutePerAddress` | requests a minute for each client address, an IPv6 client counted by its /64 |
+| `HttpFloor__TrustedProxies` | the proxies whose `X-Forwarded-For` and `X-Forwarded-Proto` are believed: the IP address of each proxy itself, separated by commas |
+
+Behind a proxy or an ingress, set `HttpFloor__TrustedProxies`. Without it every visitor arrives from the proxy's address and shares one allowance, and a request the proxy received over HTTPS looks like plain HTTP; the service logs one warning naming the address when it ignores a forwarded header. A stranger can send that header too, so check that the address is the proxy's before naming it. Name the proxy, not the network it shares with other machines: a network is accepted, and any machine inside it can then choose the address it is counted by. Each running instance keeps its own count, so the rate a caller sees grows with the number of instances. The test fixtures lift the rate, because a suite is one caller.
 
 ## Adding a dependency
 
@@ -80,6 +95,8 @@ This service pins no third-party package. `Directory.Packages.props` holds the `
 That repository may say no, and a release takes time. Until one carries the library, it goes on this service's exception list with that as its reason: a pin in `Directory.Packages.props`, a reference with no version, and a line in `.config/pin-exceptions.tsv` holding the id, a tab and the reason. Its wiring and its updates are then this service's own.
 
 Enforced: `scripts/check-pins.sh`, which `.github/workflows/ci.yml` runs before restore and which reads MSBuild's evaluation of every project and fails on a pin that is neither `BdeDev.*` nor listed, a pin outside `Directory.Packages.props`, or a version on a reference.
+
+A known advisory on any package in the graph, direct or transitive, fails the build when it is high or critical (`NU1903`, `NU1904`) and is a warning when it is low or moderate (`NU1901`, `NU1902`). Take the `BdeDev.*` bump that carries the patched version. Until one does, pin the patched version of the package the advisory names, on this service's exception list as above, and remove the pin when the bump arrives. Turning the audit down or suppressing the advisory fails the build. Enforced: `BdeDev.Build` (`BDE0023`).
 
 ## Taking a new version
 
