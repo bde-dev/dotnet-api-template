@@ -4,6 +4,9 @@
        moves, so these projects never restore BdeDev.Build; they import its props directly and
        reference Meziantou at the version the package itself depends on. -->
   <Import Project="buildTransitive\BdeDev.Build.props" />
+  <PropertyGroup>
+    <NuGetAuditMode>all</NuGetAuditMode>
+  </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Meziantou.Analyzer" PrivateAssets="all" />
   </ItemGroup>

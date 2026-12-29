@@ -36,6 +36,14 @@ internal sealed class HouseProject(string assemblyName = "Plain.Demo.Api")
         ["Nullable"] = "enable",
         ["AnalysisLevel"] = "latest-recommended",
         ["AnalysisMode"] = "",
+        ["NuGetAudit"] = "true",
+        ["NuGetAuditLevel"] = "low",
+        ["NuGetAuditMode"] = "all",
+        ["EmitAssetsLogMessages"] = "true",
+        ["BdeDevNuGetAuditSuppress"] = "",
+        ["BdeDevMSBuildWarningsAsErrors"] = ",NU1605,NU1903,NU1904",
+        ["BdeDevMSBuildWarningsNotAsErrors"] = ",NU1901,NU1902",
+        ["BdeDevMSBuildWarningsAsMessages"] = ",1701,1702",
         ["BdeDevLatestAnalysisLevel"] = _sdkLatestAnalysisLevel,
     };
 
