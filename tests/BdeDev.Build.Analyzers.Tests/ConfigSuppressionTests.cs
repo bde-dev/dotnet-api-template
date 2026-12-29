@@ -10,6 +10,7 @@ public sealed class ConfigSuppressionTests
 
     [Theory]
     [InlineData("<PropertyGroup>\n    <NoWarn>$(NoWarn);CA1822</NoWarn>\n  </PropertyGroup>", "CA1822")]
+    [InlineData("<PropertyGroup>\n    <nowarn>$(NoWarn);CA1822</nowarn>\n  </PropertyGroup>", "CA1822")]
     [InlineData("<PropertyGroup>\n    <NoWarn>CS1591,CS0618</NoWarn>\n  </PropertyGroup>", "CS1591;CS0618")]
     [InlineData("<ItemGroup>\n    <PackageReference Include=\"Old\" NoWarn=\"NU1605\" />\n  </ItemGroup>", "NU1605")]
     [InlineData("<ItemGroup>\n    <PackageReference Include=\"Old\">\n<NoWarn>NU1701</NoWarn></PackageReference>\n  </ItemGroup>", "NU1701")]

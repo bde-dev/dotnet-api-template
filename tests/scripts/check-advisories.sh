@@ -37,24 +37,28 @@ check_listing() {
     env PATH="$work/bin:$PATH" LISTING="$work/listing" LISTING_STATUS="${listing_status:-0}" bash "$script" "$work/service"
 }
 
-listing "$source" "{ \"path\": \"A.csproj\" }, $clean_b" | check_listing "a clean graph passes" 0 "2 projects"
+check_listing "a clean graph passes" 0 "2 projects" \
+  < <(listing "$source" "{ \"path\": \"A.csproj\" }, $clean_b")
 for severity in Low Moderate High Critical Unheard; do
   for kind in topLevelPackages transitivePackages; do
-    listing "$source" "$(vulnerable "$kind" "$severity"), $clean_b" |
-      check_listing "a ${severity,,} advisory in $kind fails, named" 1 "Some.Package 1.2.3: ${severity,,}, https://github.com/advisories/GHSA-aaaa"
+    check_listing "a ${severity,,} advisory in $kind fails, named" 1 "Some.Package 1.2.3: ${severity,,}, https://github.com/advisories/GHSA-aaaa" \
+      < <(listing "$source" "$(vulnerable "$kind" "$severity"), $clean_b")
   done
 done
 
 unknown="its advisories are unknown"
-listing "$source" "{ \"path\": \"A.csproj\" }, $clean_b" | listing_status=1 check_listing "a listing that exits non-zero fails" 1 "$unknown"
+listing_status=1 check_listing "a listing that exits non-zero fails" 1 "$unknown" \
+  < <(listing "$source" "{ \"path\": \"A.csproj\" }, $clean_b")
 check_listing "an empty listing fails" 1 "$unknown" </dev/null
 check_listing "a listing that is not JSON fails" 1 "$unknown" <<<"error: the source could not be reached"
-listing "$source" "$clean_b" | check_listing "a listing that leaves a project out fails" 1 "$unknown"
-listing "$source, \"problems\": [{ \"level\": \"error\", \"text\": \"No assets file was found\" }]" "{ \"path\": \"A.csproj\" }, $clean_b" |
-  check_listing "a listing with a problem in it fails" 1 "$unknown"
-listing '"sources": ["/a/folder"]' "{ \"path\": \"A.csproj\" }, $clean_b" | check_listing "a listing read from another source fails" 1 "$unknown"
-listing "$source" "{ \"path\": \"A.csproj\", \"frameworks\": [{ \"framework\": \"net11.0\", \"topLevelPackages\": [{ \"id\": \"Some.Package\" }] }] }, $clean_b" |
-  check_listing "a listing in another shape fails" 1 "$unknown"
+check_listing "a listing that leaves a project out fails" 1 "$unknown" \
+  < <(listing "$source" "$clean_b")
+check_listing "a listing with a problem in it fails" 1 "$unknown" \
+  < <(listing "$source, \"problems\": [{ \"level\": \"error\", \"text\": \"No assets file was found\" }]" "{ \"path\": \"A.csproj\" }, $clean_b")
+check_listing "a listing read from another source fails" 1 "$unknown" \
+  < <(listing '"sources": ["/a/folder"]' "{ \"path\": \"A.csproj\" }, $clean_b")
+check_listing "a listing in another shape fails" 1 "$unknown" \
+  < <(listing "$source" "{ \"path\": \"A.csproj\", \"frameworks\": [{ \"framework\": \"net11.0\", \"topLevelPackages\": [{ \"id\": \"Some.Package\" }] }] }, $clean_b")
 
 expect "no folder given fails" 2 "usage:" bash "$script"
 expect "a folder with no solution fails" 1 "expected exactly one .slnx" bash "$script" "$work/empty"
