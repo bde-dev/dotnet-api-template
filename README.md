@@ -15,11 +15,12 @@ package versions; you don't need to generate the project again.
 
 ## Install and stamp
 
-You need:
+The `BdeDev.*` packages are not public yet, so the install below fails for anyone but their owner.
+The source here builds and tests without them. Once they are public, you need:
 
 - the .NET 11 SDK, and `bash` or `zsh` for the commands on this page;
-- a GitHub account and a token. The `BdeDev.*` packages are public, but GitHub's NuGet feed asks
-  every caller for a token, and takes only a *classic* personal access token. Any account will
+- a GitHub account and a token. GitHub's NuGet feed asks every caller for a token, even for a
+  public package, and takes only a *classic* personal access token. Any account will
   do. [Create one](https://github.com/settings/tokens/new?scopes=read:packages&description=BdeDev%20packages)
   with an expiry and `read:packages` as its only scope;
 - Docker with Compose, to run the stamp's `compose.yaml` or build its image, and to run the tests
@@ -134,8 +135,8 @@ read green. The NuGet packages folder is cached under a hash of the restore inpu
 fallback to the nearest earlier cache, so a bump downloads only what moved. A second job
 builds the image with buildx from scratch, keeping no layer cache between runs, so a broken
 Dockerfile shows as its own check; it never pushes. The workflow
-reads the feed with the run's own token, which reads the `BdeDev.*` packages because they are
-public, so no package has to grant the new repository access.
+reads the feed with the run's own token. That reads the `BdeDev.*` packages once they are public;
+until then each package has to grant the new repository access.
 
 The stamped Dockerfile names one project, the API's, and runs no tool. Its build stage copies
 the build context whole and restores that project, whose references bring in the rest, so a
