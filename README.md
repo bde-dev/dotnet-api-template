@@ -184,7 +184,8 @@ another checkout nested inside this one, such as a worktree or a submodule, are 
 - A known advisory at high or critical severity on any package in the graph, direct or transitive,
   fails the build (`NU1903`, `NU1904`); a low or moderate one is a warning (`NU1901`, `NU1902`),
   under `dotnet build --no-restore -warnaserror` too. Restore reads no package's build files, so
-  `-warnaserror` given to the restore itself makes every advisory an error: restore first, as the
+  `-warnaserror` given to the restore itself, or `TreatWarningsAsErrors` in the service's own files,
+  makes every advisory an error: leave the property to the package and restore first, as the
   stamped CI does. Turning the audit down is an error of its own (`BDE0023`): `NuGetAudit` off,
   `NuGetAuditLevel` above `low`, `NuGetAuditMode` `direct`, a `NuGetAuditSuppress` item, or one of
   those codes silenced. The way out is to bump the package, or to pin the patched version of a
