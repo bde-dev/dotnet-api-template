@@ -66,7 +66,7 @@ public sealed class CacheTests(ApiFixture fixture)
 
 #endif
 #if valkey
-#if !postgres
+#if (!postgres)
     [Fact]
     public async Task AnotherProcessDoesNotServeATodoItsOwnStoreLacks()
     {
