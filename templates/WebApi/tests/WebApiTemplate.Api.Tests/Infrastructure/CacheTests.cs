@@ -66,7 +66,21 @@ public sealed class CacheTests(ApiFixture fixture)
 
 #endif
 #if valkey
-#if (!postgres)
+    [Fact]
+    public async Task EntriesLandInValkey()
+    {
+        using var client = fixture.CreateClient();
+        var created = await CreateAsync(client, "Shared");
+        _ = await client.GetFromJsonAsync<GetTodo.Response>(new Uri($"/todos/{created.Id}", UriKind.Relative), TestContext.Current.CancellationToken);
+
+        await using var valkey = await ConnectionMultiplexer.ConnectAsync(fixture.Valkey.ConnectionString);
+
+        Assert.True(await EventuallyContainsKeyAsync(valkey.GetDatabase(), CacheKey(created.Id)));
+    }
+
+#if postgres
+    private static string CacheKey(Guid id) => GetTodo.CacheKey(id);
+#else
     [Fact]
     public async Task AnotherProcessDoesNotServeATodoItsOwnStoreLacks()
     {
@@ -84,22 +98,6 @@ public sealed class CacheTests(ApiFixture fixture)
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
-#endif
-    [Fact]
-    public async Task EntriesLandInValkey()
-    {
-        using var client = fixture.CreateClient();
-        var created = await CreateAsync(client, "Shared");
-        _ = await client.GetFromJsonAsync<GetTodo.Response>(new Uri($"/todos/{created.Id}", UriKind.Relative), TestContext.Current.CancellationToken);
-
-        await using var valkey = await ConnectionMultiplexer.ConnectAsync(fixture.Valkey.ConnectionString);
-
-        Assert.True(await EventuallyContainsKeyAsync(valkey.GetDatabase(), CacheKey(created.Id)));
-    }
-
-#if postgres
-    private static string CacheKey(Guid id) => GetTodo.CacheKey(id);
-#else
     private string CacheKey(Guid id) => GetTodo.CacheKey(fixture.Services.GetRequiredService<TodoStore>(), id);
 #endif
 
