@@ -8,7 +8,7 @@ public sealed class IdempotencyKeyConfiguration : IEntityTypeConfiguration<Idemp
     public void Configure(EntityTypeBuilder<IdempotencyKey> builder)
     {
         builder.HasKey(k => k.Key);
-        builder.Property(k => k.Key).HasMaxLength(128);
+        builder.Property(k => k.Key).HasMaxLength(IdempotencyKey.MaxLength);
         builder.Property(k => k.RequestHash).HasMaxLength(64).IsRequired();
         builder.Property(k => k.ListId).IsRequired();
         builder.Property(k => k.CreatedAt).IsRequired();
