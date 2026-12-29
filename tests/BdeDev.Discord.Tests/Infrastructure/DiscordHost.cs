@@ -1,9 +1,12 @@
+using System.Diagnostics;
+using System.Net;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
 
 namespace BdeDev.Discord.Tests.Infrastructure;
@@ -11,6 +14,8 @@ namespace BdeDev.Discord.Tests.Infrastructure;
 public sealed class DiscordHost : IAsyncDisposable
 {
     public const string ServiceName = "BdeDev.Discord.Tests";
+
+    private static readonly TimeSpan _betweenLooks = TimeSpan.FromMilliseconds(50);
 
     private readonly WebApplication _app;
     private readonly ProcessEnvironmentScope _environment;
@@ -68,6 +73,25 @@ public sealed class DiscordHost : IAsyncDisposable
         }
     }
 
+    public Task<HttpStatusCode> ReadinessAsync() =>
+        Services.GetRequiredService<TimeProvider>() is SteppedClock ? ReadinessOfTheChecksAsync() : ReadinessOfTheEndpointAsync();
+
+    public async Task<bool> BecomesAsync(HttpStatusCode expected, TimeSpan within)
+    {
+        var started = Stopwatch.GetTimestamp();
+        while (await ReadinessAsync() != expected)
+        {
+            if (Stopwatch.GetElapsedTime(started) > within)
+            {
+                return false;
+            }
+
+            await Task.Delay(_betweenLooks);
+        }
+
+        return true;
+    }
+
     public async Task StopAndFlushAsync()
     {
         if (_stopped)
@@ -98,6 +122,18 @@ public sealed class DiscordHost : IAsyncDisposable
             _environment.Dispose();
             Telemetry.Dispose();
         }
+    }
+
+    private async Task<HttpStatusCode> ReadinessOfTheEndpointAsync()
+    {
+        using var answer = await Http.GetAsync(new Uri("/health/ready", UriKind.Relative));
+        return answer.StatusCode;
+    }
+
+    private async Task<HttpStatusCode> ReadinessOfTheChecksAsync()
+    {
+        var report = await Services.GetRequiredService<HealthCheckService>().CheckHealthAsync(check => check.Tags.Contains(Health.ReadyTag));
+        return report.Status is HealthStatus.Unhealthy ? HttpStatusCode.ServiceUnavailable : HttpStatusCode.OK;
     }
 
     private static WebApplication Build(

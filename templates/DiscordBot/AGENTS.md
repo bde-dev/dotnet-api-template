@@ -82,7 +82,9 @@ A precondition that refuses someone is not a failure: they read its own message,
 
 ## Running it for real
 
-The bot connects out to Discord's gateway, so it needs no public address, no inbound route and no published port. It serves `/health/live` and `/health/ready` on port 8080 for the platform that runs it; ready means it holds a session on the gateway. Enforced: `HealthTests`. Run one instance per token: a second one answers every interaction too.
+The bot connects out to Discord's gateway, so it needs no public address, no inbound route and no published port. It serves `/health/live` and `/health/ready` on port 8080 for the platform that runs it; ready means it holds a session on the gateway, as of the last second. Enforced: `HealthTests`. Run one instance per token: a second one answers every interaction too.
+
+It calls no `UseHttpFloor`, which protects a service strangers can call, because it serves nothing but those two probes. A bot given a route of its own needs `AddApi` and `UseHttpFloor` from `BdeDev.Api` first.
 
 `compose.yaml` is for one machine, not a deployment. It publishes one port, the collector's, on `127.0.0.1`, for a bot run outside Compose.
 

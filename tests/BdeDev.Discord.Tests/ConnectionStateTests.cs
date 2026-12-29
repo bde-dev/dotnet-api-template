@@ -21,6 +21,7 @@ public sealed class ConnectionStateTests
     [StringSyntax(StringSyntaxAttribute.Json)]
     private const string PresenceHoldingAnIdentify = """{"op":3,"d":{"op":2}}""";
 
+    private static readonly TimeSpan _secondsReadinessMayLag = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan _betweenHeartbeats = TimeSpan.FromMilliseconds(100);
 
     [Fact]
@@ -345,22 +346,17 @@ public sealed class ConnectionStateTests
         Assert.True(
             await OtlpReceiver.WaitForAsync(() => Exported(host) is [.., var latest] && latest.Value == expected, FakeDiscord.Patience),
             $"{Metric} never became {expected}.");
-        Assert.Equal(connected ? HttpStatusCode.OK : HttpStatusCode.ServiceUnavailable, await ReadinessAsync(host));
+        var readiness = connected ? HttpStatusCode.OK : HttpStatusCode.ServiceUnavailable;
+        Assert.True(await host.BecomesAsync(readiness, _secondsReadinessMayLag), $"Readiness never became {readiness}.");
 
         var seen = Exported(host).Count;
         Assert.True(await OtlpReceiver.WaitForAsync(() => Exported(host).Count >= seen + 2, FakeDiscord.Patience));
         Assert.All(Exported(host).Skip(seen), point => Assert.Equal(expected, point.Value));
-        Assert.Equal(connected ? HttpStatusCode.OK : HttpStatusCode.ServiceUnavailable, await ReadinessAsync(host));
+        Assert.Equal(readiness, await host.ReadinessAsync());
     }
 
     private static IReadOnlyList<OtlpPayload.MetricPoint> Exported(DiscordHost host) =>
         [.. host.Telemetry.MetricPoints.Where(point => string.Equals(point.Name, Metric, StringComparison.Ordinal))];
-
-    private static async Task<HttpStatusCode> ReadinessAsync(DiscordHost host)
-    {
-        using var answer = await host.Http.GetAsync(new Uri("/health/ready", UriKind.Relative), TestContext.Current.CancellationToken);
-        return answer.StatusCode;
-    }
 
     private sealed class RetryEveryTenthOfASecond : IReconnectStrategy
     {

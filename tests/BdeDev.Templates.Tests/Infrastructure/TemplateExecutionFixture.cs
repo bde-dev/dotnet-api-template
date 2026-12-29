@@ -142,6 +142,15 @@ public abstract class TemplateExecutionFixture : IAsyncLifetime
             """);
     }
 
+    internal async Task RunStampedTestsAsync(Project project, string testClass, CancellationToken cancellationToken)
+    {
+        var testResult = await WithSandboxRestore(new DotNetCommand(_checkTimeout, "test", "--solution", $"{project.Name}.slnx", "--no-build", "--filter-class", $"*.{testClass}"))
+            .WithWorkingDirectory(project.RootPath)
+            .ExecuteAsync(OutputHelper, cancellationToken);
+
+        testResult.AssertSucceeded($"dotnet test --filter-class *.{testClass} in {project.RootPath}");
+    }
+
     internal Task<TestCommandResult> FirstBuildAsync(Project project, CancellationToken cancellationToken) =>
         WithSandboxRestore(new DotNetCommand(_buildTimeout, "build", "-nologo"))
             .WithWorkingDirectory(project.RootPath)

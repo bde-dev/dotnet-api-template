@@ -14,5 +14,9 @@ public sealed class BotFixture : ApiFixture<Program>
         Discord.Dispose();
     }
 
-    protected override void ConfigureWebHost(IWebHostBuilder builder) => builder.UseDiscord(Discord);
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        base.ConfigureWebHost(builder);
+        builder.UseDiscord(Discord);
+    }
 }

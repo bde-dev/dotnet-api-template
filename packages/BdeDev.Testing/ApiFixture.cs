@@ -1,3 +1,5 @@
+using System.Globalization;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Hosting;
 using Xunit;
@@ -17,6 +19,8 @@ namespace BdeDev.Testing;
 public class ApiFixture<TEntryPoint> : WebApplicationFactory<TEntryPoint>, IAsyncLifetime
     where TEntryPoint : class
 {
+    private static readonly string _noLimit = int.MaxValue.ToString(CultureInfo.InvariantCulture);
+
     /// <summary>How long disposing waits for the app to stop before it fails.</summary>
     protected virtual TimeSpan StopTimeout => TimeSpan.FromSeconds(60);
 
@@ -30,4 +34,15 @@ public class ApiFixture<TEntryPoint> : WebApplicationFactory<TEntryPoint>, IAsyn
     protected virtual ValueTask StartDependenciesAsync() => ValueTask.CompletedTask;
 
     protected override IHost CreateHost(IHostBuilder builder) => new HostTheAppStops(base.CreateHost(builder), StopTimeout);
+
+    /// <summary>
+    /// Lifts the app's request rate, because a whole suite reaches it as one caller within a minute.
+    /// A derived fixture calls this first; a test of the rate sets it again with <c>WithWebHostBuilder</c>.
+    /// </summary>
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        builder.UseSetting("HttpFloor:RequestsPerMinutePerSubject", _noLimit);
+        builder.UseSetting("HttpFloor:RequestsPerMinutePerAddress", _noLimit);
+    }
 }
