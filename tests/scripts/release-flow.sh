@@ -905,14 +905,17 @@ condition_check() {
   expect "$1" "$2" "$3" bash "$source_root/scripts/check-template-conditions.sh" "$conditional"
   rm "$conditional/$5"
 }
-condition_check "a bare negation is refused, by file and line, with the form to write" 1 "Api.cs:2: the template engine can misread '#if !postgres'; write '#if (!postgres)'" '#if !postgres' Api.cs
-condition_check "so is a negation joined to a symbol" 1 "write '#if (valkey && !postgres)'" '#if valkey && !postgres' Api.cs
-condition_check "so is a bare join" 1 "write '#elif (jwt || valkey)'" '#elif jwt || valkey' Api.cs
-condition_check "so are two parenthesised halves joined with nothing around them" 1 "write '#if ((jwt) && (!postgres))'" '#if (jwt) && (!postgres)' Api.cs
-condition_check "so is one in a markup file" 1 "Api.csproj:2: the template engine can misread '#elseif !jwt'; write '#elseif (!jwt)'" '  <!--#elseif !jwt -->' Api.csproj
-condition_check "so is one in a JSON file" 1 "write '#if (!jwt)'" '  //#if !jwt' appsettings.json
+condition_check "a bare negation is refused, by file and line, with the form to write" 1 "Api.csproj:2: the template engine can misread '#if !postgres'; write '#if (!postgres)'" '  <!--#if !postgres -->' Api.csproj
+condition_check "so is a negation joined to a symbol" 1 "write '#if (valkey && !postgres)'" '<!--#if valkey && !postgres -->' Api.csproj
+condition_check "so is a bare join" 1 "write '#elseif (jwt || valkey)'" '<!--#elseif jwt || valkey -->' Api.csproj
+condition_check "so are two parenthesised halves joined with nothing around them" 1 "write '#if ((jwt) && (!postgres))'" '<!--#if (jwt) && (!postgres) -->' Api.csproj
+for condition in '!postgres' '(!postgres)' 'valkey && jwt' '(valkey || jwt)' 'cache == valkey'; do
+  condition_check "a C# file may not say '$condition', bare or in parentheses" 1 "Api.cs:2: '#if $condition' is more than one symbol" "#if $condition" Api.cs
+done
+condition_check "nor may its #elif, and it is told what to use" 1 "use #if … #else, or a computed symbol in template.json" '#elif !jwt' Api.cs
+condition_check "a bare negation in a JSON file is refused too" 1 "write '#if (!jwt)'" '  //#if !jwt' appsettings.json
 condition_check "a symbol alone needs no parentheses" 0 "OK, 1 condition(s)" '#if postgres' Api.cs
-condition_check "a negation in parentheses is read as written" 0 "OK, 1 condition(s)" '<!--#if (caching && !valkey) -->' Api.props
+condition_check "a negation in parentheses is read as written outside C#" 0 "OK, 1 condition(s)" '<!--#if (caching && !valkey) -->' Api.props
 expect "a folder that is no template is refused, not passed for having no condition" 1 "holds no .template.config/template.json" \
   bash "$source_root/scripts/check-template-conditions.sh" "$work/bin"
 expect "every template of this repository passes" 0 "in $(find "$source_root/templates" -mindepth 1 -maxdepth 1 -type d | wc -l) template(s)" \

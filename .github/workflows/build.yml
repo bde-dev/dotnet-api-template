@@ -132,7 +132,7 @@ jobs:
         if: ${{ !cancelled() && steps.pack.outcome == 'success' }}
         run: scripts/check-pins.sh
 
-      - name: Every template condition is written in the form the template engine reads as the compiler does
+      - name: Every template condition is in a form the template engine and the in-place build both take
         if: ${{ !cancelled() && steps.pack.outcome == 'success' }}
         run: scripts/check-template-conditions.sh
 
