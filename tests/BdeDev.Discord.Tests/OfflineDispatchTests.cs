@@ -186,6 +186,17 @@ public sealed class OfflineDispatchTests
         Assert.Equal(0, discord.Connections);
     }
 
+    [Fact]
+    public async Task AMissingTokenNamesTheEnvironmentVariableToSet()
+    {
+        using var discord = new FakeDiscord();
+
+        var refusal = await Assert.ThrowsAsync<OptionsValidationException>(
+            () => DiscordHost.StartAsync(discord, bot => bot.Commands<PingCommand>(), new Dictionary<string, string?>(StringComparer.Ordinal) { [DiscordBotOptions.TokenKey] = null }));
+
+        Assert.Contains("Set the environment variable Discord__Token,", refusal.Message, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData(DiscordBotOptions.GuildIdKey, "is not a server id")]
     [InlineData(DiscordBotOptions.RegistrationKey, "is not a registration scope")]
