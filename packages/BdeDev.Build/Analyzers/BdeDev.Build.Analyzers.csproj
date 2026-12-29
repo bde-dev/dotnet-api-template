@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The house analysers. Packed into BdeDev.Build under analyzers/dotnet/cs, never published
+       as a package of their own; netstandard2.0 because the compiler loads them. The banned
+       construct list is embedded so a consuming project cannot edit or drop it. This build
+       takes the house props from source and cannot run its own analysers on itself; the
+       SelfCheck project compiles these sources again with them. -->
+  <Import Project="..\SourceRules.props" />
+
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <IsPackable>false</IsPackable>
+    <IsRoslynComponent>true</IsRoslynComponent>
+    <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.CodeAnalysis.Analyzers" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AdditionalFiles Include="AnalyzerReleases.Shipped.md" />
+    <AdditionalFiles Include="AnalyzerReleases.Unshipped.md" />
+    <EmbeddedResource Include="..\BannedConstructs.txt" LogicalName="BdeDev.Build.BannedConstructs.txt" />
+    <InternalsVisibleTo Include="BdeDev.Build.Analyzers.Tests" />
+  </ItemGroup>
+
+</Project>

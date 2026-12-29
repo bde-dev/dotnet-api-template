@@ -1,0 +1,9 @@
+global using BdeDev.Ownership;
+global using Todo.Api.Auth;
+global using Todo.Api.Data;
+global using Todo.Api.Endpoints;
+global using Todo.Api.Features.Caller;
+global using Todo.Api.Features.Items;
+global using Todo.Api.Features.Lists;
+global using Todo.Api.Features.Users;
+global using Todo.Contracts.Lists;

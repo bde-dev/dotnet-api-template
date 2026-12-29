@@ -1,0 +1,23 @@
+@Todo.Api_HostAddress = http://localhost:5221
+@token = <paste a bearer token from the configured authority>
+
+# @name create
+POST {{Todo.Api_HostAddress}}/lists
+Content-Type: application/json
+Authorization: Bearer {{token}}
+
+{ "title": "Groceries" }
+
+###
+
+GET {{Todo.Api_HostAddress}}/lists/{{create.response.body.$.id}}
+Accept: application/json
+Authorization: Bearer {{token}}
+
+###
+
+GET {{Todo.Api_HostAddress}}/lists
+Accept: application/json
+Authorization: Bearer {{token}}
+
+###

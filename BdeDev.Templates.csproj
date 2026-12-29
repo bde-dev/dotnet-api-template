@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Template pack: builds no code, packs every template under templates/
+       into one NuGet template package consumable via `dotnet new install`. -->
+  <PropertyGroup>
+    <PackageType>Template</PackageType>
+    <PackageId>BdeDev.Templates</PackageId>
+    <Title>BdeDev .NET Templates</Title>
+    <Authors>bde-dev</Authors>
+    <Description>Opinionated .NET project templates: build-enforced coding standards, OTel-native telemetry, xUnit + WebApplicationFactory testing, local collector compose; optional PostgreSQL, JWT bearer, HybridCache/Valkey, Wolverine messaging and BenchmarkDotNet symbols. Templates: bde-webapi.</Description>
+    <PackageTags>dotnet-new;templates;webapi;minimal-api;opentelemetry</PackageTags>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <IncludeContentInPack>true</IncludeContentInPack>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <ContentTargetFolders>content</ContentTargetFolders>
+    <!-- Keep dotfiles (.editorconfig, .gitignore, .template.config) in the pack. -->
+    <NoDefaultExcludes>true</NoDefaultExcludes>
+    <!-- A template pack has no dependencies and no lib/ assemblies; with no dependency group
+         either, nothing is left for NuGet to mismatch (NU5128). -->
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Content Include="templates/**/*" Exclude="templates/**/bin/**;templates/**/obj/**;templates/**/.idea/**;templates/**/.vs/**;templates/**/TestResults/**" />
+    <Compile Remove="**/*" />
+    <None Include="GENERATED-PROJECTS.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+
+  <Target Name="PackTemplatesAtThisVersion" BeforeTargets="_GetPackageFiles">
+    <ItemGroup>
+      <_NamesTheVersion Include="@(Content)" Condition="$([System.IO.File]::ReadAllText('%(Content.FullPath)').Contains('%24(BdeDevVersion)'))" />
+      <_NamesTheVersion StampedPath="$(IntermediateOutputPath)stamped/%(Identity)" />
+    </ItemGroup>
+    <WriteLinesToFile File="%(_NamesTheVersion.StampedPath)" Lines="$([MSBuild]::Escape($([System.IO.File]::ReadAllText('%(_NamesTheVersion.FullPath)').Replace('%24(BdeDevVersion)', '$(BdeDevVersion)').TrimEnd())))" Overwrite="true" />
+    <ItemGroup>
+      <Content Remove="@(_NamesTheVersion)" />
+      <Content Include="%(_NamesTheVersion.StampedPath)" Pack="true" PackagePath="content/%(_NamesTheVersion.Identity)" />
+    </ItemGroup>
+  </Target>
+
+</Project>

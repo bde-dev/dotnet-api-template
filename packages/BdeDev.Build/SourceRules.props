@@ -1,0 +1,10 @@
+<Project>
+  <!-- The house rules taken from this folder's source by the projects that build the house
+       analysers. The published package at $(BdeDevVersion) does not exist yet when the version
+       moves, so these projects never restore BdeDev.Build; they import its props directly and
+       reference Meziantou at the version the package itself depends on. -->
+  <Import Project="buildTransitive\BdeDev.Build.props" />
+  <ItemGroup>
+    <PackageReference Include="Meziantou.Analyzer" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

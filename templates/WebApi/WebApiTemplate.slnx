@@ -1,0 +1,16 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/WebApiTemplate.Api/WebApiTemplate.Api.csproj" />
+    <!--#if (wolverine) -->
+    <Project Path="src/WebApiTemplate.Contracts/WebApiTemplate.Contracts.csproj" />
+    <!--#endif -->
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/WebApiTemplate.Api.Tests/WebApiTemplate.Api.Tests.csproj" />
+  </Folder>
+  <!--#if (benchmarks) -->
+  <Folder Name="/benchmarks/">
+    <Project Path="benchmarks/WebApiTemplate.Benchmarks/WebApiTemplate.Benchmarks.csproj" />
+  </Folder>
+  <!--#endif -->
+</Solution>

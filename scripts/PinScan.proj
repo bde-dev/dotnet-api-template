@@ -1,0 +1,64 @@
+<Project>
+
+  <PropertyGroup>
+    <PackageItem>local-name()='PackageVersion' or local-name()='PackageReference' or local-name()='GlobalPackageReference' or local-name()='PackageDownload'</PackageItem>
+    <ReferenceItem>local-name()='PackageReference' or local-name()='GlobalPackageReference' or local-name()='PackageDownload'</ReferenceItem>
+    <NamesVersion>@Version or @VersionOverride or *[local-name()='Version' or local-name()='VersionOverride']</NamesVersion>
+    <IndirectVersion>contains(@Version, '%24') or *[local-name()='Version']</IndirectVersion>
+    <VersionName>local-name()='Version' or local-name()='VersionOverride'</VersionName>
+    <OwnPackage>starts-with(translate(@Include, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz'), 'bdedev.')</OwnPackage>
+    <VersionProperty>local-name()='PackageVersion' or local-name()='Version' or local-name()='VersionPrefix' or local-name()='VersionSuffix'</VersionProperty>
+  </PropertyGroup>
+
+  <Target Name="ReadScanList">
+    <ReadLinesFromFile File="$(ScanList)">
+      <Output TaskParameter="Lines" ItemName="ScannedFile" />
+    </ReadLinesFromFile>
+  </Target>
+
+  <Target Name="Scan" DependsOnTargets="ReadScanList" Outputs="%(ScannedFile.Identity)">
+    <PropertyGroup>
+      <_File>@(ScannedFile)</_File>
+    </PropertyGroup>
+    <ItemGroup>
+      <_Updated Remove="@(_Updated)" />
+      <_VersionedReference Remove="@(_VersionedReference)" />
+      <_Pinned Remove="@(_Pinned)" />
+      <_IndirectPin Remove="@(_IndirectPin)" />
+      <_UnderivedOwnPin Remove="@(_UnderivedOwnPin)" />
+      <_OwnVersionDefined Remove="@(_OwnVersionDefined)" />
+      <_VersionSet Remove="@(_VersionSet)" />
+    </ItemGroup>
+    <XmlPeek XmlInputPath="$(_File)" Query="//*[$(PackageItem)][@Update]/@Update">
+      <Output TaskParameter="Result" ItemName="_Updated" />
+    </XmlPeek>
+    <XmlPeek XmlInputPath="$(_File)" Query="//*[$(ReferenceItem)][$(NamesVersion)]/@Include">
+      <Output TaskParameter="Result" ItemName="_VersionedReference" />
+    </XmlPeek>
+    <XmlPeek XmlInputPath="$(_File)" Query="//*[local-name()='PackageVersion']/@Include">
+      <Output TaskParameter="Result" ItemName="_Pinned" />
+    </XmlPeek>
+    <XmlPeek XmlInputPath="$(_File)" Query="//*[local-name()='PackageVersion'][$(IndirectVersion)]/@Include">
+      <Output TaskParameter="Result" ItemName="_IndirectPin" />
+    </XmlPeek>
+    <XmlPeek XmlInputPath="$(_File)" Query="//*[local-name()='PackageVersion'][$(OwnPackage)][not(@Version = '%24(BdeDevVersion)')]/@Include">
+      <Output TaskParameter="Result" ItemName="_UnderivedOwnPin" />
+    </XmlPeek>
+    <XmlPeek XmlInputPath="$(_File)" Query="//*[local-name()='PropertyGroup']/*[local-name()='BdeDevVersion']">
+      <Output TaskParameter="Result" ItemName="_OwnVersionDefined" />
+    </XmlPeek>
+    <XmlPeek XmlInputPath="$(_File)" Query="//*[local-name()='PropertyGroup']/*[$(VersionProperty)][normalize-space(.) != '%24(BdeDevVersion)']">
+      <Output TaskParameter="Result" ItemName="_VersionSet" />
+    </XmlPeek>
+    <ItemGroup>
+      <Finding Include="@(_Updated->'update|$(_File)|%(Identity)')" />
+      <Finding Include="@(_VersionedReference->'reference|$(_File)|%(Identity)')" />
+      <Finding Include="@(_Pinned->'pin|$(_File)|%(Identity)')" />
+      <Finding Include="@(_IndirectPin->'indirect|$(_File)|%(Identity)')" />
+      <Finding Include="@(_UnderivedOwnPin->'underived|$(_File)|%(Identity)')" />
+      <Finding Include="@(_OwnVersionDefined->'defined|$(_File)|%(Identity)')" />
+      <Finding Include="@(_VersionSet->'versioned|$(_File)|%(Identity)')" />
+    </ItemGroup>
+  </Target>
+
+</Project>

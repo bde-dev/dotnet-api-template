@@ -1,0 +1,92 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+fail() {
+  echo "canary-renovate-report: $1" >&2
+  exit 1
+}
+
+[[ $# -eq 3 ]] || {
+  echo "usage: scripts/canary-renovate-report.sh <renovate report.json> <installed pack version> <stamp folder>" >&2
+  exit 2
+}
+report="$1"
+pack="$2"
+central=Directory.Packages.props
+[[ -f "$3/$central" ]] || fail "no $3/$central to name the BdeDev.* pins Renovate must look up"
+props="$(realpath "$3/$central")"
+reader="$(dirname "$(realpath "$0")")/PinsRead.proj"
+group=renovate/bdedev-opinions
+lookup_attempts="${CANARY_ATTEMPTS:-6}"
+lookup_wait="${CANARY_WAIT:-20}"
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+
+absent_from() {
+  sed '/^$/d' <<<"$1" | sort -u > "$work/wanted"
+  sed '/^$/d' <<<"$2" | sort -u > "$work/found"
+  comm -23 "$work/wanted" "$work/found"
+}
+
+[[ -f "$report" ]] || fail "Renovate wrote no report at $report"
+pins="$(dotnet msbuild "$reader" -nologo -t:Read -p:PinsFile="$props" -getItem:PinId)" || fail "could not read $props as XML"
+expected="$(jq -r '.Items.PinId[]?.Identity' <<<"$pins" | sort -u)" || fail "MSBuild returned no pins for $props"
+[[ -n "$expected" ]] || fail "$props pins no BdeDev.* package"
+count="$(wc -l <<<"$expected")"
+
+own="$(jq -c '[.repositories[]?.packageFiles.nuget[]?.deps[]? | select(.depName | startswith("BdeDev."))]' "$report")" ||
+  fail "$report is not a Renovate report"
+pinned="$(jq -c --arg file "$central" '[.repositories[]?.packageFiles.nuget[]? | select(.packageFile == $file) | .deps[]? | select(.depName | startswith("BdeDev."))]' "$report")" ||
+  fail "$report is not a Renovate report"
+
+looked_up="$(jq -r '.[] | select(.skipReason == null and ((.warnings // []) | length) == 0 and .currentVersion != null) | .depName' <<<"$pinned")" ||
+  fail "could not read the lookups in $report"
+missing="$(absent_from "$expected" "$looked_up")"
+[[ -z "$missing" ]] || fail "Renovate made no clean lookup in $central for these pins it holds: $(paste -sd' ' - <<<"$missing")"
+
+prereleases="$(jq -r '.[] | .depName as $name | (.updates // [])[] | select(.newVersion | contains("-")) | "\($name) -> \(.newVersion)"' <<<"$own")" ||
+  fail "could not read the updates in $report"
+[[ -z "$prereleases" ]] || fail "Renovate proposed a prerelease to a stamp pinned at a release: $prereleases"
+
+if [[ "$pack" == *-* ]]; then
+  owner_type="$(gh api "repos/${GITHUB_REPOSITORY:?canary-renovate-report: GITHUB_REPOSITORY names no repository}" --jq .owner.type)" ||
+    fail "could not read the owner of $GITHUB_REPOSITORY"
+  case "$owner_type" in
+    User) scope="users/${GITHUB_REPOSITORY%%/*}" ;;
+    Organization) scope="orgs/${GITHUB_REPOSITORY%%/*}" ;;
+    *) fail "the owner of $GITHUB_REPOSITORY is a '$owner_type', neither a user nor an organization" ;;
+  esac
+  established=""
+  while IFS= read -r id; do
+    [[ -n "$id" ]] || continue
+    versions=""
+    for ((attempt = 1; ; attempt++)); do
+      if versions="$(gh api --paginate "$scope/packages/nuget/$id/versions" --jq '.[].name' 2> "$work/versions.err")"; then
+        break
+      fi
+      cat "$work/versions.err" >&2
+      if ! grep -q 'HTTP 404' "$work/versions.err"; then
+        fail "could not read the versions of $id on the feed, so it is unknown whether $id has a release to move to"
+      fi
+      ((attempt < lookup_attempts)) ||
+        fail "the feed's package API still answered 404 for $id after $lookup_attempts attempt(s), though the candidate was just published"
+      echo "canary-renovate-report: the package API does not list $id yet; attempt $attempt of $lookup_attempts" >&2
+      sleep "$lookup_wait"
+    done
+    if grep -qxE '[^-]+' <<<"$versions"; then
+      established+="$id"$'\n'
+    fi
+  done <<<"$expected"
+  grouped="$(jq -r --arg group "$group" '.[] | select(any((.updates // [])[]; .branchName == $group)) | .depName' <<<"$pinned")" ||
+    fail "could not read the updates in $report"
+  short="$(absent_from "$established" "$grouped")"
+  [[ -z "$short" ]] || fail "Renovate proposed no update on $group in $central for these pins, which have a release on the feed: $(paste -sd' ' - <<<"$short")"
+  first="$(absent_from "$expected" "$established")"
+  echo "canary-renovate-report: all $count BdeDev.* pins of $central looked up, $(sed '/^$/d' <<<"$established" | wc -l) with a release moved on $group, $(sed '/^$/d' <<<"$first" | wc -l) first released by this candidate, and none offered a prerelease"
+else
+  moved="$(jq -r --arg pack "$pack" --arg group "$group" '.[] | select(any((.updates // [])[]; .newVersion == $pack and .branchName == $group)) | .depName' <<<"$pinned")" ||
+    fail "could not read the updates in $report"
+  short="$(absent_from "$expected" "$moved")"
+  [[ -z "$short" ]] || fail "Renovate did not propose $pack on $group in $central for: $(paste -sd' ' - <<<"$short")"
+  echo "canary-renovate-report: all $count BdeDev.* pins of $central move to $pack on $group"
+fi

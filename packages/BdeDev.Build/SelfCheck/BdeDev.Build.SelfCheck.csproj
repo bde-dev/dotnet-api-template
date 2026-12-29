@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Compiles the house analysers' sources a second time with the analysers just built from
+       them, so the analyser code obeys the rules it ships. Built on every pack of BdeDev.Build;
+       its output is thrown away. It imports the analysis targets but not the service-config
+       scan, which belongs to the repository's consumers and reads every project file in it. -->
+  <Import Project="..\SourceRules.props" />
+
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>BdeDev.Build.Analyzers</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.CodeAnalysis.Analyzers" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Analyzers\**\*.cs" Exclude="..\Analyzers\bin\**;..\Analyzers\obj\**" />
+    <AdditionalFiles Include="..\Analyzers\AnalyzerReleases.Shipped.md" />
+    <AdditionalFiles Include="..\Analyzers\AnalyzerReleases.Unshipped.md" />
+    <EmbeddedResource Include="..\BannedConstructs.txt" LogicalName="BdeDev.Build.BannedConstructs.txt" />
+    <ProjectReference Include="..\Analyzers\BdeDev.Build.Analyzers.csproj" ReferenceOutputAssembly="false" OutputItemType="Analyzer" />
+  </ItemGroup>
+
+  <Import Project="..\buildTransitive\BdeDev.Build.Analysis.targets" />
+
+</Project>

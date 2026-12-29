@@ -1,0 +1,6 @@
+<Project>
+  <Import Project="$(MSBuildThisFileDirectory)../../BdeDevVersion.props" />
+  <PropertyGroup>
+    <DefineConstants>$(DefineConstants);postgres;jwt;caching;valkey;appFixture;wolverine</DefineConstants>
+  </PropertyGroup>
+</Project>

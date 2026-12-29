@@ -1,0 +1,54 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The house build rules as a package: every opinion that used to live in a
+       stamped Directory.Build.props arrives through buildTransitive/, the
+       globalconfig and the house analysers, so consumers take new rules by bumping
+       a version. The analysers (Analyzers/) and the comment-removing code fix
+       (CodeFixes/) ship inside this package under analyzers/dotnet/cs; they are never
+       packages of their own. SelfCheck/ builds on every pack and fails it when the
+       analyser code breaks a house rule. The package carries no assembly of its own,
+       so lib/netstandard2.0 holds the empty _._ marker that matches its dependency group. -->
+  <PropertyGroup>
+    <Title>BdeDev build rules</Title>
+    <Description>House coding standards for BdeDev projects: analyzer severities, style and naming rules, warnings as errors, nullable, Meziantou.Analyzer, and the house analyzers (no comments, no suppressions, banned constructs, explicit registration, own namespaces in GlobalUsings.cs, constant SQL text). Referenced from Directory.Build.props with PrivateAssets="all".</Description>
+    <PackageTags>analyzers;editorconfig;build;standards</PackageTags>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <DevelopmentDependency>true</DevelopmentDependency>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <SuppressDependenciesWhenPacking>false</SuppressDependenciesWhenPacking>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);PackHouseAnalyzers</TargetsForTfmSpecificContentInPackage>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="buildTransitive\BdeDev.Build.props" Pack="true" PackagePath="buildTransitive/" />
+    <None Include="buildTransitive\BdeDev.Build.targets" Pack="true" PackagePath="buildTransitive/" />
+    <None Include="buildTransitive\BdeDev.Build.Analysis.targets" Pack="true" PackagePath="buildTransitive/" />
+    <None Include="BdeDev.Build.globalconfig" Pack="true" PackagePath="/" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Meziantou.Analyzer" PrivateAssets="none" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="Analyzers\BdeDev.Build.Analyzers.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
+    <ProjectReference Include="CodeFixes\BdeDev.Build.CodeFixes.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
+    <ProjectReference Include="SelfCheck\BdeDev.Build.SelfCheck.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
+  </ItemGroup>
+
+  <Target Name="PackHouseAnalyzers">
+    <MSBuild Projects="Analyzers\BdeDev.Build.Analyzers.csproj;CodeFixes\BdeDev.Build.CodeFixes.csproj" Targets="Build" Properties="Configuration=$(Configuration)">
+      <Output TaskParameter="TargetOutputs" ItemName="_HouseAnalyzerAssembly" />
+    </MSBuild>
+    <PropertyGroup>
+      <_HouseLibMarker>$(IntermediateOutputPath)_._</_HouseLibMarker>
+    </PropertyGroup>
+    <Touch Files="$(_HouseLibMarker)" AlwaysCreate="true" />
+    <ItemGroup>
+      <TfmSpecificPackageFile Include="@(_HouseAnalyzerAssembly)" PackagePath="analyzers/dotnet/cs" />
+      <TfmSpecificPackageFile Include="$(_HouseLibMarker)" PackagePath="lib/netstandard2.0" />
+    </ItemGroup>
+  </Target>
+
+</Project>

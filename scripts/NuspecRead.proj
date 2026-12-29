@@ -1,0 +1,48 @@
+<Project>
+
+  <PropertyGroup>
+    <Metadata>/*[local-name()='package']/*[local-name()='metadata']</Metadata>
+  </PropertyGroup>
+
+  <Target Name="ReadList">
+    <ReadLinesFromFile File="$(NuspecList)">
+      <Output TaskParameter="Lines" ItemName="NuspecFile" />
+    </ReadLinesFromFile>
+  </Target>
+
+  <Target Name="Read" DependsOnTargets="ReadList" Outputs="%(NuspecFile.Identity)">
+    <PropertyGroup>
+      <_File>@(NuspecFile)</_File>
+    </PropertyGroup>
+    <ItemGroup>
+      <_Id Remove="@(_Id)" />
+      <_Version Remove="@(_Version)" />
+      <_Commit Remove="@(_Commit)" />
+      <_Element Remove="@(_Element)" />
+      <_MetadataElement Remove="@(_MetadataElement)" />
+    </ItemGroup>
+    <XmlPeek XmlInputPath="$(_File)" Query="$(Metadata)/*[local-name()='id']/text()">
+      <Output TaskParameter="Result" ItemName="_Id" />
+    </XmlPeek>
+    <XmlPeek XmlInputPath="$(_File)" Query="$(Metadata)/*[local-name()='version']/text()">
+      <Output TaskParameter="Result" ItemName="_Version" />
+    </XmlPeek>
+    <XmlPeek XmlInputPath="$(_File)" Query="$(Metadata)/*[local-name()='repository']/@commit">
+      <Output TaskParameter="Result" ItemName="_Commit" />
+    </XmlPeek>
+    <XmlPeek XmlInputPath="$(_File)" Query="$(Metadata)/*">
+      <Output TaskParameter="Result" ItemName="_Element" />
+    </XmlPeek>
+    <XmlPeek XmlInputPath="$(_File)" Query="$(Metadata)">
+      <Output TaskParameter="Result" ItemName="_MetadataElement" />
+    </XmlPeek>
+    <ItemGroup>
+      <Field Include="@(_MetadataElement->'$(_File)|metadata|%(Identity)')" />
+      <Field Include="@(_Id->'$(_File)|id|%(Identity)')" />
+      <Field Include="@(_Version->'$(_File)|version|%(Identity)')" />
+      <Field Include="@(_Commit->'$(_File)|commit|%(Identity)')" />
+      <Field Include="@(_Element->'$(_File)|element|%(Identity)')" />
+    </ItemGroup>
+  </Target>
+
+</Project>

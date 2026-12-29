@@ -1,0 +1,178 @@
+# Release is a tag. Pushing v<version> publishes the template pack and every opinion
+# package at <version> to GitHub Packages; nothing is ever uploaded by hand.
+name: Release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      packages: read
+    env:
+      RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+    outputs:
+      version: ${{ steps.gate.outputs.version }}
+      sha: ${{ steps.gate.outputs.sha }}
+      candidate: ${{ steps.gate.outputs.candidate }}
+      proven: ${{ steps.gate.outputs.proven }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.ref }}
+          fetch-depth: 0
+
+      - name: The tag is a release or a release candidate on a commit of main, a release follows a green candidate, and the tree's full-layer proof is found or owed
+        id: gate
+        run: scripts/release-gate.sh "$RELEASE_TAG" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: gate
+    if: needs.gate.outputs.proven != 'true'
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/build.yml
+    with:
+      ref: ${{ needs.gate.outputs.sha }}
+      full_layer: true
+
+  pack:
+    needs: [gate, build]
+    if: ${{ !cancelled() && needs.gate.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+    outputs:
+      digests: ${{ steps.digests.outputs.digests }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.gate.outputs.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: ./.github/actions/toolchain
+
+      - name: Pack at the tag's version, with no token and no git credentials in reach of the build
+        run: scripts/pack.sh out/release "$RELEASE_TAG"
+
+      - name: The digest of every file packed, which publish holds its download to
+        id: digests
+        run: |
+          digests="$(scripts/packed-digests.sh write out/release)"
+          echo "digests=$digests" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          overwrite: true
+          name: release-packages-${{ needs.gate.outputs.version }}
+          path: out/release/
+          if-no-files-found: error
+
+  publish:
+    needs: [gate, pack]
+    if: ${{ !cancelled() && needs.gate.result == 'success' && needs.pack.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+      RELEASE_SHA: ${{ needs.gate.outputs.sha }}
+      RELEASE_VERSION: ${{ needs.gate.outputs.version }}
+      CANDIDATE: ${{ needs.gate.outputs.candidate }}
+      PACKED_DIGESTS: ${{ needs.pack.outputs.digests }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.gate.outputs.sha }}
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-packages-${{ needs.gate.outputs.version }}
+          path: out/release
+
+      - name: The download is byte for byte what the pack job packed
+        run: scripts/packed-digests.sh check out/release "$PACKED_DIGESTS"
+
+      - name: Every package this tree packs, and nothing else, each at exactly the tag's version
+        run: scripts/feed.sh check-set out/release "$RELEASE_VERSION"
+
+      - name: The release holds the same files and metadata as the candidate whose canary passed, but for the version
+        if: needs.gate.outputs.candidate != ''
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: scripts/check-candidate.sh "${CANDIDATE#v}" out/release
+
+      - name: The tag still points at the commit the gate checked
+        run: scripts/tag-still.sh "$RELEASE_TAG" "$RELEASE_SHA"
+
+      - name: Re-check supersession from fresh reads, then push to GitHub Packages, holding any package already there against this one
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: scripts/publish.sh out/release "$RELEASE_TAG" "$RELEASE_SHA"
+
+      - name: Every package is on the feed as published
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: scripts/feed.sh verify out/release
+
+  github-release:
+    needs: [gate, publish, canary]
+    if: ${{ !cancelled() && needs.publish.result == 'success' && needs.canary.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.gate.outputs.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: GitHub Release with the pull requests since the previous release
+        run: |
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "$RELEASE_TAG already has a GitHub Release"
+            exit 0
+          fi
+          options=(--verify-tag --title "$RELEASE_TAG" --generate-notes)
+          if previous="$(git describe --tags --abbrev=0 --match "v*.*.*" --exclude "*-*" "refs/tags/${RELEASE_TAG}^" 2>/dev/null)"; then
+            options+=(--notes-start-tag "$previous")
+          fi
+          if [[ "$RELEASE_TAG" == *-* ]]; then
+            options+=(--prerelease)
+          fi
+          gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" "${options[@]}"
+
+  canary:
+    needs: [gate, publish]
+    if: ${{ !cancelled() && needs.publish.result == 'success' }}
+    permissions:
+      contents: read
+      packages: read
+    uses: ./.github/workflows/consumer.yml
+    with:
+      version: ${{ needs.gate.outputs.version }}
+      tag: ${{ inputs.tag || github.ref_name }}
+      commit: ${{ needs.gate.outputs.sha }}

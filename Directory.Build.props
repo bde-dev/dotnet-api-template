@@ -1,0 +1,25 @@
+<Project>
+
+  <Import Project="$(MSBuildThisFileDirectory)BdeDevVersion.props" />
+
+  <!-- Repo-level build properties for the template pack and the opinion packages
+       (templates/WebApi has its own Directory.Build.props and never imports this one).
+
+       Lockstep version: one tag publishes every package at one version, and a stamp
+       pins its opinion packages at that same version. -->
+  <PropertyGroup>
+    <PackageVersion>$(BdeDevVersion)</PackageVersion>
+    <Authors>bde-dev</Authors>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <!-- RepositoryUrl is what links a published package to this repository on GitHub
+         Packages, so the repo's own GITHUB_TOKEN can read it back (consumer canary). -->
+    <RepositoryUrl>https://github.com/bde-dev/dotnet-api-template</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageProjectUrl>https://github.com/bde-dev/dotnet-api-template</PackageProjectUrl>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="$(MSBuildThisFileDirectory)LICENSE" Pack="true" PackagePath="/" Visible="false" />
+  </ItemGroup>
+
+</Project>

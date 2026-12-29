@@ -1,0 +1,63 @@
+<Project>
+
+  <!-- What the house analysers need to see a compilation, and the guards that refuse a build in
+       which they would not run. Imported by BdeDev.Build.targets in every consumer, and on its
+       own by the projects that build the analysers from source.
+
+       - Hand-written sources: every Compile item is marked, so a source-generator tree (never a
+         Compile item) and anything under the intermediate output folder are told apart from
+         code someone wrote, whatever header that code carries.
+       - Own assemblies: the project references, so a test project's imports of the project it
+         tests count as the project's own namespaces after any rename.
+       - Rule-set settings: the evaluated values of the properties that switch whole rule sets
+         off (warnings as errors, the .NET analysers, code-style enforcement, the analysis level
+         and mode per category, the nullable context), wherever they were set. -->
+  <PropertyGroup>
+    <BdeDevHouseRules>true</BdeDevHouseRules>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <CompilerVisibleProperty Include="BdeDevHouseRules" />
+    <CompilerVisibleProperty Include="BdeDevIntermediateOutputPath" />
+    <CompilerVisibleProperty Include="BdeDevProjectReferences" />
+    <CompilerVisibleProperty Include="BdeDevLatestAnalysisLevel" />
+    <CompilerVisibleProperty Include="TreatWarningsAsErrors;CodeAnalysisTreatWarningsAsErrors;WarningsNotAsErrors" />
+    <CompilerVisibleProperty Include="EnableNETAnalyzers;EnforceCodeStyleInBuild;Nullable" />
+    <CompilerVisibleProperty Include="AnalysisLevel;AnalysisMode" />
+    <CompilerVisibleProperty Include="AnalysisLevelDesign;AnalysisLevelDocumentation;AnalysisLevelGlobalization;AnalysisLevelInteroperability;AnalysisLevelMaintainability;AnalysisLevelNaming;AnalysisLevelPerformance;AnalysisLevelReliability;AnalysisLevelSecurity;AnalysisLevelStyle;AnalysisLevelUsage" />
+    <CompilerVisibleProperty Include="AnalysisModeDesign;AnalysisModeDocumentation;AnalysisModeGlobalization;AnalysisModeInteroperability;AnalysisModeMaintainability;AnalysisModeNaming;AnalysisModePerformance;AnalysisModeReliability;AnalysisModeSecurity;AnalysisModeStyle;AnalysisModeUsage" />
+    <CompilerVisibleItemMetadata Include="Compile" MetadataName="BdeDevHandWritten" />
+    <CompilerVisibleItemMetadata Include="AdditionalFiles" MetadataName="BdeDevHouseInput" />
+  </ItemGroup>
+
+  <Target Name="BdeDevRequirePascalCaseProjectName" BeforeTargets="BeforeBuild" Condition="'$(DesignTimeBuild)' != 'true'">
+    <Error Code="BDE0022"
+           Condition="!$([System.Text.RegularExpressions.Regex]::IsMatch('$(MSBuildProjectName)', '^[A-Z][A-Za-z0-9]*(\.[A-Z][A-Za-z0-9]*)*$'))"
+           Text="The project name '$(MSBuildProjectName)' is not PascalCase: each dot-separated part of a project name is an upper-case letter followed by letters and digits only, as in MyApi, Acme.Orders or AcmeAPI. A stamped project takes its name from dotnet new -n, so stamp again under such a name." />
+  </Target>
+
+  <Target Name="BdeDevRequireHouseAnalyzers" BeforeTargets="CoreCompile" Condition="'$(DesignTimeBuild)' != 'true'">
+    <ItemGroup>
+      <_BdeDevHouseAnalyzer Include="@(Analyzer)" Condition="'%(Filename)%(Extension)' == 'BdeDev.Build.Analyzers.dll'" />
+    </ItemGroup>
+    <Error Code="BDE0013"
+           Condition="'$(RunAnalyzers)' == 'false' or ('$(RunAnalyzers)' == '' and '$(RunAnalyzersDuringBuild)' == 'false')"
+           Text="Analyzers are switched off (RunAnalyzers or RunAnalyzersDuringBuild is false), which silences every house rule: remove the property; a rule that is wrong changes in BdeDev.Build for every service." />
+    <Error Code="BDE0014"
+           Condition="'@(_BdeDevHouseAnalyzer)' == ''"
+           Text="The BdeDev.Build house analyzers are not among this compilation's analyzers: reference BdeDev.Build with PrivateAssets=&quot;all&quot; and do not exclude or remove its analyzers." />
+  </Target>
+
+  <Target Name="BdeDevPrepareHouseAnalysis" BeforeTargets="GenerateMSBuildEditorConfigFileCore" DependsOnTargets="ResolveReferences">
+    <PropertyGroup>
+      <BdeDevIntermediateOutputPath>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)'))</BdeDevIntermediateOutputPath>
+      <BdeDevProjectReferences>@(ReferencePath->WithMetadataValue('ReferenceSourceTarget', 'ProjectReference')->'%(Filename)')</BdeDevProjectReferences>
+      <BdeDevLatestAnalysisLevel>$(_LatestAnalysisLevel)</BdeDevLatestAnalysisLevel>
+    </PropertyGroup>
+
+    <ItemGroup>
+      <Compile BdeDevHandWritten="true" />
+    </ItemGroup>
+  </Target>
+
+</Project>

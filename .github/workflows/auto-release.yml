@@ -1,0 +1,128 @@
+name: Auto release
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - ".devcontainer/**"
+      - ".github/**"
+      - ".gitignore"
+      - "README.md"
+      - "SECURITY.md"
+      - "THIRD-PARTY-NOTICES.md"
+      - "artifacts/**"
+      - "dotnet-templates.slnx"
+      - "mise.lock"
+      - "mise.toml"
+      - "renovate.json"
+      - "samples/**"
+      - "tests/**"
+      - "scripts/check-*.sh"
+      - "scripts/canary-*.sh"
+      - "scripts/auto-release.sh"
+      - "scripts/evidence.sh"
+      - "scripts/feed.sh"
+      - "scripts/NuspecRead.proj"
+      - "scripts/packed-digests.sh"
+      - "scripts/PinsRead.proj"
+      - "scripts/proof.sh"
+      - "scripts/publish.sh"
+      - "scripts/release-gate.sh"
+      - "scripts/release-version.sh"
+      - "scripts/tag-still.sh"
+      - "scripts/template-combinations.sh"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: auto-release
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: read
+      packages: read
+    outputs:
+      tag: ${{ steps.cut.outputs.tag }}
+      sha: ${{ steps.cut.outputs.sha }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+
+      - name: Cut the next patch's release candidate when every unreleased change came from Renovate
+        id: cut
+        run: scripts/auto-release.sh cut
+
+  candidate:
+    needs: tag
+    if: needs.tag.outputs.tag != ''
+    permissions:
+      actions: read
+      contents: write
+      packages: write
+    uses: ./.github/workflows/release.yml
+    with:
+      tag: ${{ needs.tag.outputs.tag }}
+
+  promote:
+    needs: [tag, candidate]
+    if: ${{ !cancelled() && needs.tag.outputs.tag != '' && needs.candidate.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+      packages: read
+    outputs:
+      tag: ${{ steps.promote.outputs.tag }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      CANDIDATE: ${{ needs.tag.outputs.tag }}
+      JUDGED: ${{ needs.tag.outputs.sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.tag.outputs.sha }}
+          fetch-depth: 0
+
+      - name: Tag the release on the candidate this run cut, once its canary in this run is green
+        id: promote
+        run: scripts/auto-release.sh promote "$CANDIDATE" "$JUDGED"
+
+  release:
+    needs: promote
+    if: needs.promote.outputs.tag != ''
+    permissions:
+      actions: read
+      contents: write
+      packages: write
+    uses: ./.github/workflows/release.yml
+    with:
+      tag: ${{ needs.promote.outputs.tag }}
+
+  summary:
+    needs: [tag, candidate, promote, release]
+    if: ${{ failure() }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      CANDIDATE: ${{ needs.tag.outputs.tag }}
+      STABLE: ${{ needs.promote.outputs.tag }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+
+      - name: The unfinished release this run left, and the hand step that finishes it
+        run: scripts/auto-release.sh summary "$CANDIDATE" "$STABLE"

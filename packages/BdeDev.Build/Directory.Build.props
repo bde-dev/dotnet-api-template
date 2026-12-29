@@ -1,0 +1,4 @@
+<Project>
+  <!-- Chain to the repo root (lockstep version, repository metadata). -->
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../../'))" />
+</Project>

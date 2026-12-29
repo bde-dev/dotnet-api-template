@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Tests for the BdeDev.Ownership package against a real PostgreSQL in a Testcontainers
+       container: reads through the filter at depth, the caller-less scope, the opt-out, the
+       save guard, the refused declarations and the 404 mapping. -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Testcontainers.PostgreSql" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\packages\BdeDev.Ownership\BdeDev.Ownership.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The house observability wiring: traces and metrics on the OpenTelemetry
+       SDK, logs on Serilog with its OTLP sink, all configured through IConfiguration (OTEL_*
+       settings). A consuming app makes one call and references none of the
+       OpenTelemetry.* or Serilog.* packages itself. -->
+  <PropertyGroup>
+    <Title>BdeDev observability wiring</Title>
+    <Description>One-call OpenTelemetry (traces, metrics, OTLP) and Serilog (console + OTLP) wiring for ASP.NET Core apps, configured through IConfiguration (OTEL_* and LOG_LEVEL environment variables, appsettings).</Description>
+    <PackageTags>opentelemetry;serilog;otlp;aspnetcore</PackageTags>
+    <TargetFramework>net11.0</TargetFramework>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" PrivateAssets="none" />
+    <PackageReference Include="OpenTelemetry.Extensions.Hosting" PrivateAssets="none" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" PrivateAssets="none" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.Http" PrivateAssets="none" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.Runtime" PrivateAssets="none" />
+    <PackageReference Include="Serilog.AspNetCore" PrivateAssets="none" />
+    <PackageReference Include="Serilog.Enrichers.ClientInfo" PrivateAssets="none" />
+    <PackageReference Include="Serilog.Enrichers.Environment" PrivateAssets="none" />
+    <PackageReference Include="Serilog.Enrichers.Process" PrivateAssets="none" />
+    <PackageReference Include="Serilog.Enrichers.Span" PrivateAssets="none" />
+    <PackageReference Include="Serilog.Enrichers.Thread" PrivateAssets="none" />
+    <PackageReference Include="Serilog.Extensions.Hosting" PrivateAssets="none" />
+    <PackageReference Include="Serilog.Sinks.OpenTelemetry" PrivateAssets="none" />
+  </ItemGroup>
+
+</Project>

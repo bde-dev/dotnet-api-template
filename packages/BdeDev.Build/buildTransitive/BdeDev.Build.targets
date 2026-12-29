@@ -1,0 +1,48 @@
+<Project>
+
+  <!-- Everything a consuming service gets: the analysis inputs and guards, plus its own config
+       files handed to the house analysers. The service's MSBuild files and the
+       .editorconfig/.globalconfig files its compiler reads become additional files the analysers
+       scan for warnings switched off by code, settings that switch rule sets off, severity keys
+       and generated_code.
+       The service's files are every MSBuild file under its repository root (the folder holding
+       .git, else the nearest Directory.Build.props, else the project); files from this package,
+       other packages and the .NET install are not the service's. -->
+  <Import Project="$(MSBuildThisFileDirectory)BdeDev.Build.Analysis.targets" />
+
+  <PropertyGroup>
+    <_BdeDevPackageRoot>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)..'))</_BdeDevPackageRoot>
+  </PropertyGroup>
+
+  <Target Name="BdeDevCollectServiceConfig" BeforeTargets="GenerateMSBuildEditorConfigFileCore" DependsOnTargets="BdeDevPrepareHouseAnalysis">
+    <PropertyGroup>
+      <_BdeDevServiceRoot>$([MSBuild]::GetDirectoryNameOfFileAbove('$(MSBuildProjectDirectory)', '.git/HEAD'))</_BdeDevServiceRoot>
+      <_BdeDevWorktreeRoot>$([MSBuild]::GetDirectoryNameOfFileAbove('$(MSBuildProjectDirectory)', '.git'))</_BdeDevWorktreeRoot>
+      <_BdeDevServiceRoot Condition="$(_BdeDevWorktreeRoot.Length) &gt; $(_BdeDevServiceRoot.Length)">$(_BdeDevWorktreeRoot)</_BdeDevServiceRoot>
+      <_BdeDevServiceRoot Condition="'$(_BdeDevServiceRoot)' == '' and '$(DirectoryBuildPropsPath)' != '' and Exists('$(DirectoryBuildPropsPath)')">$([System.IO.Path]::GetDirectoryName('$(DirectoryBuildPropsPath)'))</_BdeDevServiceRoot>
+      <_BdeDevServiceRoot Condition="'$(_BdeDevServiceRoot)' == ''">$(MSBuildProjectDirectory)</_BdeDevServiceRoot>
+      <_BdeDevServiceRoot>$([MSBuild]::EnsureTrailingSlash('$(_BdeDevServiceRoot)'))</_BdeDevServiceRoot>
+    </PropertyGroup>
+
+    <ItemGroup>
+      <_BdeDevHouseInput Include="$(_BdeDevServiceRoot)**/*.props;$(_BdeDevServiceRoot)**/*.targets;$(_BdeDevServiceRoot)**/*.*proj"
+                         Exclude="$(_BdeDevServiceRoot)**/bin/**;$(_BdeDevServiceRoot)**/obj/**;$(_BdeDevServiceRoot)**/.git/**;$(_BdeDevServiceRoot)**/node_modules/**"
+                         BdeDevHouseInput="MSBuild" />
+      <_BdeDevHouseInput Include="$(MSBuildProjectFullPath)" BdeDevHouseInput="MSBuild" />
+      <_BdeDevHouseInput Include="@(EditorConfigFiles->'%(FullPath)')" BdeDevHouseInput="AnalyzerConfig" />
+
+      <_BdeDevForeignRoot Include="$(_BdeDevPackageRoot);$(NuGetPackageRoot);$(NuGetPackageFolders);$(NetCoreRoot);$(BdeDevIntermediateOutputPath)" />
+    </ItemGroup>
+
+    <PropertyGroup>
+      <_BdeDevForeignGlobs>@(_BdeDevForeignRoot->Distinct()->'%(FullPath)'->'%(Identity)/**')</_BdeDevForeignGlobs>
+    </PropertyGroup>
+
+    <ItemGroup>
+      <_BdeDevHouseInput Remove="$(_BdeDevForeignGlobs)" />
+
+      <AdditionalFiles Include="@(_BdeDevHouseInput->Distinct())" />
+    </ItemGroup>
+  </Target>
+
+</Project>

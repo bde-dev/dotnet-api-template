@@ -1,0 +1,21 @@
+<Project>
+
+  <!-- Imported by every project that references BdeDev.Build. Every style and
+       analyzer diagnostic fails the build; formatting-only rules the compiler
+       never surfaces are enforced by `dotnet format` (verify mode). -->
+  <PropertyGroup>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <CodeAnalysisTreatWarningsAsErrors>true</CodeAnalysisTreatWarningsAsErrors>
+    <!-- Required for IDE0005 (unused usings) to fire at build time. -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <GlobalAnalyzerConfigFiles Include="$(MSBuildThisFileDirectory)../BdeDev.Build.globalconfig" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,7 @@
+<Solution>
+  <Folder Name="/templates/WebApi/">
+    <Project Path="templates/WebApi/src/WebApiTemplate.Api/WebApiTemplate.Api.csproj" />
+    <Project Path="templates/WebApi/src/WebApiTemplate.Contracts/WebApiTemplate.Contracts.csproj" />
+    <Project Path="templates/WebApi/tests/WebApiTemplate.Api.Tests/WebApiTemplate.Api.Tests.csproj" />
+  </Folder>
+</Solution>

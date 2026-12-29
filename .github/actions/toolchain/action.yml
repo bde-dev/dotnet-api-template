@@ -1,0 +1,14 @@
+# The repo's toolchain, from the one place that names it: mise.toml with mise.lock.
+# A job that builds this checkout uses this in place of a setup action with a version
+# of its own, and fails when dotnet turns out to be another SDK.
+name: Toolchain
+description: Install the tools mise.toml and mise.lock name, and check dotnet is the locked SDK.
+
+runs:
+  using: composite
+  steps:
+    - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
+
+    - name: dotnet is the SDK mise names
+      shell: bash
+      run: scripts/check-toolchain.sh

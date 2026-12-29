@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Tests for the house analysers and the comment-removing code fix in BdeDev.Build. Most
+       compile seeded sources in memory and run one analyser over them with the options the
+       package's build files would hand the compiler; BuildTests and SqlBuildTests run real
+       dotnet builds against the package's build files and the built analyser assembly. -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\packages\BdeDev.Build\Analyzers\BdeDev.Build.Analyzers.csproj" />
+    <ProjectReference Include="..\..\packages\BdeDev.Build\CodeFixes\BdeDev.Build.CodeFixes.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AssemblyMetadata Include="BdeDevLatestAnalysisLevel" Value="$(_LatestAnalysisLevel)" />
+  </ItemGroup>
+
+</Project>

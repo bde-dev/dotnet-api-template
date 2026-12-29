@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Row ownership by construction for EF Core: an entity declares that the caller owns
+       it, directly or through a parent, and every query and save over it is scoped to the
+       caller. Another caller's row answers 404 like a missing one; reading across owners
+       is one explicit call. -->
+  <PropertyGroup>
+    <Title>BdeDev row ownership for EF Core</Title>
+    <Description>Caller-owned rows for EF Core and ASP.NET Core: declare an entity owned by the caller or through a parent, and a named query filter, a save guard and a 404 problem+json mapping keep every other caller's rows out of reach; AcrossOwners() is the one opt-out.</Description>
+    <PackageTags>efcore;ownership;multitenancy;queryfilter;aspnetcore</PackageTags>
+    <TargetFramework>net11.0</TargetFramework>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore" PrivateAssets="none" />
+  </ItemGroup>
+
+</Project>

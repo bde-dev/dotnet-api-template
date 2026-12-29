@@ -1,0 +1,31 @@
+@WebApiTemplate.Api_HostAddress = http://localhost:5221
+#if (jwt)
+@token = <paste a bearer token from the configured authority>
+#endif
+
+# @name create
+POST {{WebApiTemplate.Api_HostAddress}}/todos
+Content-Type: application/json
+#if (jwt)
+Authorization: Bearer {{token}}
+#endif
+
+{ "title": "Write the first todo" }
+
+###
+
+GET {{WebApiTemplate.Api_HostAddress}}/todos/{{create.response.body.$.id}}
+Accept: application/json
+#if (jwt)
+Authorization: Bearer {{token}}
+#endif
+
+###
+
+GET {{WebApiTemplate.Api_HostAddress}}/todos
+Accept: application/json
+#if (jwt)
+Authorization: Bearer {{token}}
+#endif
+
+###

@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Tests for the BdeDev.Observability package: each one boots a real Kestrel host through
+       ConfigureObservability and reads what leaves it, at an in-process OTLP receiver or at a real
+       OpenTelemetry Collector in a Testcontainers container. They set process environment
+       variables, so they run one at a time. -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Testcontainers" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\packages\BdeDev.Observability\BdeDev.Observability.csproj" />
+  </ItemGroup>
+
+</Project>

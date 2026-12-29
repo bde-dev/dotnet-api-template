@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The house test host: one WebApplicationFactory per xUnit collection,
+       shared by every test class, with an async lifetime hook for derived
+       fixtures that own infrastructure. -->
+  <PropertyGroup>
+    <Title>BdeDev test host</Title>
+    <Description>WebApplicationFactory-based xUnit v3 collection fixture for ASP.NET Core integration tests.</Description>
+    <PackageTags>xunit;testing;aspnetcore;webapplicationfactory</PackageTags>
+    <TargetFramework>net11.0</TargetFramework>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" PrivateAssets="none" />
+    <PackageReference Include="xunit.v3.extensibility.core" PrivateAssets="none" />
+  </ItemGroup>
+
+</Project>

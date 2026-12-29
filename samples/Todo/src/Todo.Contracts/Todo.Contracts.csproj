@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Message contracts: the shapes other services consume. Only messages live here
+       (records, versioned identities), never handlers or anything with behaviour. -->
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="BdeDev.Messaging.Contracts" />
+  </ItemGroup>
+
+</Project>

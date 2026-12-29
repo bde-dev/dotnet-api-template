@@ -1,0 +1,39 @@
+﻿<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <DockerDefaultTargetOS>Linux</DockerDefaultTargetOS>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Todo.Contracts\Todo.Contracts.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="BdeDev.Messaging" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="BdeDev.Caching.Valkey" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="BdeDev.Api" />
+    <PackageReference Include="BdeDev.Observability" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="BdeDev.Auth" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="BdeDev.Data.Postgres" />
+    <PackageReference Include="BdeDev.Ownership" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="..\..\.dockerignore">
+      <Link>.dockerignore</Link>
+    </Content>
+  </ItemGroup>
+
+</Project>

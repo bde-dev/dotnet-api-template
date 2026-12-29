@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The code fix that removes what the comment rule reports, so dotnet format with the
+       BDE0001 diagnostic strips a service's comments in one run. A separate assembly from the analysers
+       because a code fix needs the Workspaces layer, which the compiler does not load; both
+       ship in analyzers/dotnet/cs. It builds under the house rules with the house analysers. -->
+  <Import Project="..\SourceRules.props" />
+
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.CodeAnalysis.Analyzers" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Analyzers\BdeDev.Build.Analyzers.csproj" ReferenceOutputAssembly="false" OutputItemType="Analyzer" />
+    <InternalsVisibleTo Include="BdeDev.Build.Analyzers.Tests" />
+  </ItemGroup>
+
+  <Import Project="..\buildTransitive\BdeDev.Build.Analysis.targets" />
+
+</Project>

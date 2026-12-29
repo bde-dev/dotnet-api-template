@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- A throwaway Valkey for integration tests: Testcontainers owns the container
+       (the Redis module runs the valkey/valkey image) and the app under test is
+       pointed at it through configuration. Composes with any ApiFixture. -->
+  <PropertyGroup>
+    <Title>BdeDev test host with Valkey</Title>
+    <Description>Testcontainers-backed Valkey for ASP.NET Core integration tests: a ValkeyContainer and a UseValkey override that points the app's cache connection string at it.</Description>
+    <PackageTags>xunit;testing;testcontainers;valkey;redis;hybridcache</PackageTags>
+    <TargetFramework>net11.0</TargetFramework>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\BdeDev.Caching.Valkey\BdeDev.Caching.Valkey.csproj" />
+    <ProjectReference Include="..\BdeDev.Testing\BdeDev.Testing.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Testcontainers.Redis" PrivateAssets="none" />
+  </ItemGroup>
+
+</Project>

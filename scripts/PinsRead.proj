@@ -1,0 +1,20 @@
+<Project>
+
+  <PropertyGroup>
+    <OwnPin>//*[local-name()='PackageVersion'][starts-with(@Include, 'BdeDev.')]</OwnPin>
+  </PropertyGroup>
+
+  <Target Name="Read">
+    <XmlPeek XmlInputPath="$(PinsFile)" Query="$(OwnPin)/@Include">
+      <Output TaskParameter="Result" ItemName="PinId" />
+    </XmlPeek>
+    <XmlPeek XmlInputPath="$(PinsFile)" Query="$(OwnPin)/@Version">
+      <Output TaskParameter="Result" ItemName="PinVersion" />
+    </XmlPeek>
+  </Target>
+
+  <Target Name="Stale">
+    <XmlPoke XmlInputPath="$(PinsFile)" Query="$(OwnPin)/@Version" Value="$(StaleVersion)" />
+  </Target>
+
+</Project>

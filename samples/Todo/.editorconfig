@@ -1,0 +1,26 @@
+# Editor and formatting settings only. The house style, analyzer and naming rules
+# arrive through the BdeDev.Build package (Directory.Build.props); anything
+# repeated here would override them, so keep this file to what a globalconfig
+# cannot carry.
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+indent_style = space
+indent_size = 4
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+[*.{json,yml,yaml,csproj,props,targets,slnx}]
+indent_size = 2
+
+[*.cs]
+# Formatting (checked by dotnet format, not the compiler)
+csharp_new_line_before_open_brace = all
+csharp_new_line_before_else = true
+csharp_new_line_before_catch = true
+csharp_new_line_before_finally = true
+csharp_space_after_keywords_in_control_flow_statements = true
+csharp_indent_case_contents = true
+csharp_indent_switch_labels = true

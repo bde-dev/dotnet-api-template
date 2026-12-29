@@ -1,0 +1,44 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <!--#if (valkey) -->
+  <ItemGroup>
+    <PackageReference Include="BdeDev.Testing.Valkey" />
+  </ItemGroup>
+  <!--#endif -->
+
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+
+  <!--#if (jwt) -->
+  <ItemGroup>
+    <PackageReference Include="BdeDev.Testing.Jwt" />
+  </ItemGroup>
+  <!--#endif -->
+
+  <!--#if (!postgres) -->
+  <ItemGroup>
+    <PackageReference Include="BdeDev.Testing" />
+  </ItemGroup>
+  <!--#endif -->
+  <!--#if (postgres) -->
+  <ItemGroup>
+    <PackageReference Include="BdeDev.Testing.Postgres" />
+  </ItemGroup>
+  <!--#endif -->
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\WebApiTemplate.Api\WebApiTemplate.Api.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,46 @@
+<Project>
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <CentralPackageTransitivePinningEnabled>false</CentralPackageTransitivePinningEnabled>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Opinion packages: bump these to take new house standards. -->
+    <PackageVersion Include="BdeDev.Api" Version="$(BdeDevVersion)" />
+    <!--#if (jwt) -->
+    <PackageVersion Include="BdeDev.Auth" Version="$(BdeDevVersion)" />
+    <!--#endif -->
+    <!--#if (benchmarks) -->
+    <PackageVersion Include="BdeDev.Benchmarks" Version="$(BdeDevVersion)" />
+    <!--#endif -->
+    <PackageVersion Include="BdeDev.Build" Version="$(BdeDevVersion)" />
+    <!--#if (caching && !valkey) -->
+    <PackageVersion Include="BdeDev.Caching" Version="$(BdeDevVersion)" />
+    <!--#endif -->
+    <!--#if (valkey) -->
+    <PackageVersion Include="BdeDev.Caching.Valkey" Version="$(BdeDevVersion)" />
+    <!--#endif -->
+    <!--#if (postgres) -->
+    <PackageVersion Include="BdeDev.Data.Postgres" Version="$(BdeDevVersion)" />
+    <!--#endif -->
+    <!--#if (wolverine) -->
+    <PackageVersion Include="BdeDev.Messaging" Version="$(BdeDevVersion)" />
+    <PackageVersion Include="BdeDev.Messaging.Contracts" Version="$(BdeDevVersion)" />
+    <!--#endif -->
+    <PackageVersion Include="BdeDev.Observability" Version="$(BdeDevVersion)" />
+    <!--#if (!postgres) -->
+    <PackageVersion Include="BdeDev.Testing" Version="$(BdeDevVersion)" />
+    <!--#endif -->
+    <!--#if (jwt) -->
+    <PackageVersion Include="BdeDev.Testing.Jwt" Version="$(BdeDevVersion)" />
+    <!--#endif -->
+    <!--#if (postgres) -->
+    <PackageVersion Include="BdeDev.Testing.Postgres" Version="$(BdeDevVersion)" />
+    <!--#endif -->
+    <!--#if (valkey) -->
+    <PackageVersion Include="BdeDev.Testing.Valkey" Version="$(BdeDevVersion)" />
+    <!--#endif -->
+  </ItemGroup>
+  <ItemGroup>
+    <PackageVersion Include="xunit.v3" Version="4.0.2" />
+  </ItemGroup>
+</Project>

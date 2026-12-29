@@ -1,0 +1,60 @@
+# What the API needs for a local run: Postgres, Valkey and an OTel collector whose debug
+# exporter prints all three signals to stdout, so telemetry is verifiable air-gapped. The
+# api service is a stamp's; its image does not build from this folder (see AGENTS.md).
+services:
+  api:
+    build:
+      context: .
+      dockerfile: src/Todo.Api/Dockerfile
+      secrets:
+        - github_token
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://collector:4317
+      # The app refuses to boot without an issuer; compose refuses to start without these.
+      - Authentication__Schemes__Bearer__Authority=${AUTH_AUTHORITY:?set AUTH_AUTHORITY to your OIDC issuer URL}
+      - Authentication__Schemes__Bearer__ValidAudience=${AUTH_AUDIENCE:?set AUTH_AUDIENCE to the audience your issuer puts in tokens}
+      - ConnectionStrings__Database=Host=postgres;Port=5432;Database=app;Username=postgres;Password=postgres
+      - ConnectionStrings__Cache=valkey:6379
+    depends_on:
+      collector:
+        condition: service_started
+      postgres:
+        condition: service_healthy
+      valkey:
+        condition: service_started
+
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: app
+    ports:
+      - "127.0.0.1:5432:5432"
+    healthcheck:
+      test: ["CMD", "pg_isready", "--host=127.0.0.1", "--username=postgres", "--dbname=app"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  valkey:
+    image: valkey/valkey:8.1-alpine
+    ports:
+      - "127.0.0.1:6379:6379"
+
+  collector:
+    image: otel/opentelemetry-collector-contrib:latest
+    command: ["--config=/etc/otelcol-contrib/config.yaml"]
+    volumes:
+      - ./otel-collector.yaml:/etc/otelcol-contrib/config.yaml:ro
+    ports:
+      - "127.0.0.1:4317:4317" # OTLP gRPC
+      - "127.0.0.1:4318:4318" # OTLP HTTP
+
+secrets:
+  # read:packages token for the BdeDev.* feed; see nuget.config
+  github_token:
+    environment: GITHUB_TOKEN

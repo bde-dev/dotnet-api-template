@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Title>BdeDev JWT bearer authentication</Title>
+    <Description>JWT bearer on every route of a BdeDev minimal API: the Bearer scheme validated at start from configuration (OIDC authority or signing keys, and an audience), raw token claims, an authenticated-user fallback policy, and the bearer security scheme in the OpenAPI document.</Description>
+    <PackageTags>aspnetcore;jwt;bearer;authentication;openapi</PackageTags>
+    <TargetFramework>net11.0</TargetFramework>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\BdeDev.Api\BdeDev.Api.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" PrivateAssets="none" />
+    <PackageReference Include="Microsoft.Bcl.Cryptography" PrivateAssets="none" />
+  </ItemGroup>
+
+</Project>

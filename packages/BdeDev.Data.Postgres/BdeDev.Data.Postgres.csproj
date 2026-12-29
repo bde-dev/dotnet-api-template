@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Title>BdeDev PostgreSQL persistence</Title>
+    <Description>PostgreSQL for a BdeDev minimal API: an EF Core context on Npgsql with snake_case names, FluentMigrator owning the schema (migrate on start or migrate and exit), a readiness check on the database, and Npgsql traces and metrics on the house OpenTelemetry pipeline.</Description>
+    <PackageTags>aspnetcore;postgresql;npgsql;efcore;fluentmigrator;opentelemetry</PackageTags>
+    <TargetFramework>net11.0</TargetFramework>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\BdeDev.Api\BdeDev.Api.csproj" />
+    <ProjectReference Include="..\BdeDev.Observability\BdeDev.Observability.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="EFCore.NamingConventions" PrivateAssets="none" />
+    <PackageReference Include="FluentMigrator.Runner.Postgres" PrivateAssets="none" />
+    <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore" PrivateAssets="none" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" PrivateAssets="none" />
+    <PackageReference Include="Npgsql.OpenTelemetry" PrivateAssets="none" />
+  </ItemGroup>
+
+</Project>

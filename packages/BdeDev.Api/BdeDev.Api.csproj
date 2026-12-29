@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Title>BdeDev API surface</Title>
+    <Description>The always-on surface of a BdeDev minimal API: OpenAPI with a Scalar reference page in Development, problem+json, liveness and readiness endpoints, and FluentValidation validators run by an endpoint filter.</Description>
+    <PackageTags>aspnetcore;minimal-api;openapi;scalar;fluentvalidation;healthchecks</PackageTags>
+    <TargetFramework>net11.0</TargetFramework>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="FluentValidation.DependencyInjectionExtensions" PrivateAssets="none" />
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" PrivateAssets="none" />
+    <PackageReference Include="Scalar.AspNetCore" PrivateAssets="none" />
+  </ItemGroup>
+
+</Project>

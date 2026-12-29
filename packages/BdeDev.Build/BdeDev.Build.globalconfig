@@ -1,0 +1,124 @@
+# BdeDev house rules. Analyzer options only; editor settings (indent, line
+# endings, final newline) stay in each project's .editorconfig, which also wins
+# over this file on any key it repeats.
+is_global = true
+global_level = 50
+
+# Surface every IDE style rule; the build promotes warnings to errors.
+dotnet_analyzer_diagnostic.category-Style.severity = warning
+
+# The doc file is generated only so IDE0005
+# (unused usings) can fire at build time.
+dotnet_diagnostic.CS1591.severity = none
+
+# Fluent ASP.NET Core APIs (UseX/MapX) return themselves; requiring discards
+# on every call is ceremony, not style.
+dotnet_diagnostic.IDE0058.severity = none
+
+# Culture-sensitive formatting without a provider is a latent bug, not style.
+dotnet_diagnostic.CA1305.severity = warning
+# Multiple blank lines.
+dotnet_diagnostic.IDE2000.severity = warning
+# ConfigureAwait(false) is library hygiene; these are applications.
+dotnet_diagnostic.CA2007.severity = none
+# LINQ is allowed; its misuse is not.
+dotnet_diagnostic.CA1826.severity = warning
+dotnet_diagnostic.CA1827.severity = warning
+dotnet_diagnostic.CA1828.severity = warning
+dotnet_diagnostic.CA1829.severity = warning
+dotnet_diagnostic.CA1836.severity = warning
+dotnet_diagnostic.IDE0120.severity = warning
+
+# SQL text built from a non-constant value. EF1002 (interpolated) and EF1003
+# (concatenated) catch text written straight into ExecuteSqlRaw, FromSqlRaw and
+# SqlQueryRaw; the house rule BDE0021 catches the rest of the raw path. CA2100
+# catches every non-constant text given to an ADO.NET command, by constructor or
+# CommandText. All three are errors here: a value travels as a parameter.
+dotnet_diagnostic.EF1002.severity = error
+dotnet_diagnostic.EF1003.severity = error
+dotnet_diagnostic.CA2100.severity = error
+
+# --- Language idiom ---
+csharp_style_namespace_declarations = file_scoped
+csharp_prefer_braces = true
+csharp_using_directive_placement = outside_namespace
+dotnet_sort_system_directives_first = true
+csharp_style_var_for_built_in_types = true
+csharp_style_var_when_type_is_apparent = true
+csharp_style_var_elsewhere = true
+csharp_style_prefer_switch_expression = true
+csharp_style_prefer_primary_constructors = true
+csharp_style_expression_bodied_methods = when_on_single_line
+csharp_style_expression_bodied_properties = true
+csharp_style_expression_bodied_local_functions = when_on_single_line
+dotnet_style_prefer_collection_expression = true
+dotnet_style_qualification_for_field = false
+dotnet_style_qualification_for_property = false
+dotnet_style_qualification_for_method = false
+dotnet_style_qualification_for_event = false
+dotnet_style_predefined_type_for_locals_parameters_members = true
+dotnet_style_predefined_type_for_member_access = true
+dotnet_style_require_accessibility_modifiers = for_non_interface_members
+
+# --- Naming (first matching rule wins; the catch-all is last) ---
+# Namespaces: PascalCase (IDE0130 then forces folders to match the namespace)
+dotnet_naming_rule.namespaces_pascal_case.symbols = namespaces
+dotnet_naming_rule.namespaces_pascal_case.style = pascal_case
+dotnet_naming_rule.namespaces_pascal_case.severity = warning
+dotnet_naming_symbols.namespaces.applicable_kinds = namespace
+
+# Interfaces: IPascalCase
+dotnet_naming_rule.interfaces_begin_with_i.symbols = interfaces
+dotnet_naming_rule.interfaces_begin_with_i.style = ipascal_case
+dotnet_naming_rule.interfaces_begin_with_i.severity = warning
+dotnet_naming_symbols.interfaces.applicable_kinds = interface
+dotnet_naming_style.ipascal_case.capitalization = pascal_case
+dotnet_naming_style.ipascal_case.required_prefix = I
+
+# Type parameters: TPascalCase
+dotnet_naming_rule.type_parameters_begin_with_t.symbols = type_parameters
+dotnet_naming_rule.type_parameters_begin_with_t.style = tpascal_case
+dotnet_naming_rule.type_parameters_begin_with_t.severity = warning
+dotnet_naming_symbols.type_parameters.applicable_kinds = type_parameter
+dotnet_naming_style.tpascal_case.capitalization = pascal_case
+dotnet_naming_style.tpascal_case.required_prefix = T
+
+# Types and public members: PascalCase
+dotnet_naming_rule.types_and_members_pascal_case.symbols = types_and_members
+dotnet_naming_rule.types_and_members_pascal_case.style = pascal_case
+dotnet_naming_rule.types_and_members_pascal_case.severity = warning
+dotnet_naming_symbols.types_and_members.applicable_kinds = class, struct, enum, delegate, method, property, event
+dotnet_naming_style.pascal_case.capitalization = pascal_case
+
+# Constants: PascalCase (declared before the field rule; first match wins)
+dotnet_naming_rule.constants_pascal_case.symbols = constants
+dotnet_naming_rule.constants_pascal_case.style = pascal_case
+dotnet_naming_rule.constants_pascal_case.severity = warning
+dotnet_naming_symbols.constants.applicable_kinds = field
+dotnet_naming_symbols.constants.required_modifiers = const
+
+# Private/internal fields, static or not: _camelCase
+dotnet_naming_rule.private_fields_underscore_camel.symbols = private_fields
+dotnet_naming_rule.private_fields_underscore_camel.style = underscore_camel_case
+dotnet_naming_rule.private_fields_underscore_camel.severity = warning
+dotnet_naming_symbols.private_fields.applicable_kinds = field
+dotnet_naming_symbols.private_fields.applicable_accessibilities = private, internal, private_protected
+dotnet_naming_style.underscore_camel_case.capitalization = camel_case
+dotnet_naming_style.underscore_camel_case.required_prefix = _
+
+# Parameters and locals: camelCase
+dotnet_naming_rule.locals_camel_case.symbols = locals_and_parameters
+dotnet_naming_rule.locals_camel_case.style = camel_case
+dotnet_naming_rule.locals_camel_case.severity = warning
+dotnet_naming_symbols.locals_and_parameters.applicable_kinds = parameter, local
+dotnet_naming_style.camel_case.capitalization = camel_case
+
+# Everything else: PascalCase (Roslyn's own catch-all)
+dotnet_naming_rule.everything_else_pascal_case.symbols = everything_else
+dotnet_naming_rule.everything_else_pascal_case.style = pascal_case
+dotnet_naming_rule.everything_else_pascal_case.severity = warning
+dotnet_naming_symbols.everything_else.applicable_kinds = *
+
+# --- Meziantou.Analyzer triage (first stamp 2026-10-17, confirmed 2026-10-18) ---
+# ConfigureAwait(false) is library hygiene; these are applications (see CA2007).
+dotnet_diagnostic.MA0004.severity = none

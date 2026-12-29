@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The house test host plus a test token issuer: integration tests get bearer
+       tokens signed by a key the app under test is told to trust, so the JWT
+       boundary is exercised end to end without a real identity provider. -->
+  <PropertyGroup>
+    <Title>BdeDev test host with JWT bearer tokens</Title>
+    <Description>Test-signed JWT bearer tokens for ASP.NET Core integration tests: a TestJwtIssuer that mints tokens and a UseTestJwt override that points the app's Bearer scheme at its key.</Description>
+    <PackageTags>xunit;testing;jwt;bearer;aspnetcore</PackageTags>
+    <TargetFramework>net11.0</TargetFramework>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\BdeDev.Auth\BdeDev.Auth.csproj" />
+    <ProjectReference Include="..\BdeDev.Testing\BdeDev.Testing.csproj" />
+  </ItemGroup>
+
+</Project>

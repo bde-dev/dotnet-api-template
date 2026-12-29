@@ -1,0 +1,40 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "labels": ["renovate"],
+  "schedule": ["before 6am on monday"],
+  "updateNotScheduled": false,
+  "dependencyDashboard": true,
+  "separateMinorPatch": true,
+  "packageRules": [
+    {
+      "matchPackageNames": ["/^BdeDev\\./"],
+      "enabled": false
+    },
+    {
+      "matchCurrentVersion": "/^11\\./",
+      "matchUpdateTypes": ["major"],
+      "enabled": false
+    },
+    {
+      "matchPackageNames": ["xunit.v3", "xunit.v3.extensibility.core"],
+      "groupName": "xunit.v3"
+    },
+    {
+      "matchUpdateTypes": ["patch"],
+      "groupName": "third-party"
+    },
+    {
+      "matchUpdateTypes": ["minor"],
+      "groupName": "third-party minors"
+    },
+    {
+      "matchUpdateTypes": ["major"],
+      "dependencyDashboardApproval": true
+    },
+    {
+      "matchManagers": ["github-actions"],
+      "matchUpdateTypes": ["digest"],
+      "enabled": false
+    }
+  ]
+}

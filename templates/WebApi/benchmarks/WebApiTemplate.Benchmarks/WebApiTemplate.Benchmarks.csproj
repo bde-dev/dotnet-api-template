@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- BenchmarkDotNet lives in the solution under the house rules and outside dotnet test.
+       Run it in Release from the stamp root with the project option pointing here; add the
+       Dry job option for a smoke run and the filter option to pick one class (XML comments
+       cannot spell the flags, which start with a double hyphen). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="BdeDev.Benchmarks" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\WebApiTemplate.Api\WebApiTemplate.Api.csproj" />
+  </ItemGroup>
+
+</Project>

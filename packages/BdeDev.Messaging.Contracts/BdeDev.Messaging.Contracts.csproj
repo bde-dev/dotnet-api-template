@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Title>BdeDev message contracts</Title>
+    <Description>What a BdeDev service's Contracts project needs to declare its messages, the Wolverine message identity attributes, and the WolverineFx library that holds them. It brings no EF Core, Npgsql, Serilog or OpenTelemetry to the services that consume the contracts.</Description>
+    <PackageTags>wolverine;messaging;contracts</PackageTags>
+    <TargetFramework>net11.0</TargetFramework>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="WolverineFx" PrivateAssets="none" />
+  </ItemGroup>
+
+</Project>

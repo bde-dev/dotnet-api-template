@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Title>BdeDev benchmark host</Title>
+    <Description>BenchmarkDotNet for a BdeDev service's benchmark project: one call runs every benchmark in an assembly, with the command line choosing the filter and the job.</Description>
+    <PackageTags>benchmarkdotnet;benchmarks;performance</PackageTags>
+    <TargetFramework>net11.0</TargetFramework>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="BenchmarkDotNet" PrivateAssets="none" />
+  </ItemGroup>
+
+</Project>

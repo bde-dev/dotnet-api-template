@@ -1,0 +1,271 @@
+{
+  "$schema": "http://json.schemastore.org/template",
+  "author": "bde-dev",
+  "classifications": [
+    "Web",
+    "WebAPI",
+    "OpenTelemetry"
+  ],
+  "identity": "BdeDev.Templates.WebApi",
+  "groupIdentity": "BdeDev.Templates.WebApi",
+  "name": "BdeDev Web API",
+  "shortName": "bde-webapi",
+  "description": "Opinionated minimal API: build-enforced coding standards, OTel-native (traces, metrics, logs via OTLP), Serilog, xUnit v3 + WebApplicationFactory testing, local collector compose. Optional PostgreSQL via --database postgres, JWT bearer on every route via --auth jwt, HybridCache via --cache, a Wolverine durable outbox/inbox bus over Postgres via --messaging wolverine (implies --database postgres), BenchmarkDotNet via --benchmarks.",
+  "sourceName": "WebApiTemplate",
+  "preferNameDirectory": true,
+  "tags": {
+    "language": "C#",
+    "type": "project"
+  },
+  "symbols": {
+    "nameAsGiven": {
+      "type": "derived",
+      "valueSource": "name",
+      "valueTransform": "identity",
+      "replaces": "WebApiTemplate"
+    },
+    "database": {
+      "type": "parameter",
+      "datatype": "choice",
+      "description": "Persistence for the stamped project.",
+      "choices": [
+        {
+          "choice": "none",
+          "description": "API-only; the Todo slice uses an in-memory store."
+        },
+        {
+          "choice": "postgres",
+          "description": "PostgreSQL: EF Core maps, FluentMigrator owns schema, Testcontainers-backed tests."
+        }
+      ],
+      "defaultValue": "none"
+    },
+    "postgres": {
+      "type": "computed",
+      "value": "(database == \"postgres\" || messaging == \"wolverine\")"
+    },
+    "auth": {
+      "type": "parameter",
+      "datatype": "choice",
+      "description": "Authentication for the stamped project.",
+      "choices": [
+        {
+          "choice": "none",
+          "description": "Every route is anonymous."
+        },
+        {
+          "choice": "jwt",
+          "description": "JWT bearer on every route (OIDC authority + audience from configuration), health anonymous, and the API reference too in Development; test-signed tokens in tests. It authenticates callers and gives no data an owner: every caller shares the example todos."
+        }
+      ],
+      "defaultValue": "none"
+    },
+    "jwt": {
+      "type": "computed",
+      "value": "(auth == \"jwt\")"
+    },
+    "cache": {
+      "type": "parameter",
+      "datatype": "choice",
+      "description": "Caching for the stamped project's read slice.",
+      "choices": [
+        {
+          "choice": "none",
+          "description": "No cache."
+        },
+        {
+          "choice": "hybrid",
+          "description": "HybridCache, in-process only."
+        },
+        {
+          "choice": "valkey",
+          "description": "HybridCache with Valkey as the distributed tier (compose service, Testcontainers in tests)."
+        }
+      ],
+      "defaultValue": "none"
+    },
+    "caching": {
+      "type": "computed",
+      "value": "(cache != \"none\")"
+    },
+    "valkey": {
+      "type": "computed",
+      "value": "(cache == \"valkey\")"
+    },
+    "messaging": {
+      "type": "parameter",
+      "datatype": "choice",
+      "description": "Messaging for the stamped project.",
+      "choices": [
+        {
+          "choice": "none",
+          "description": "No bus."
+        },
+        {
+          "choice": "wolverine",
+          "description": "Wolverine: durable transactional outbox/inbox over Postgres (implies --database postgres), Postgres-backed queues (no broker), a Contracts project for message shapes."
+        }
+      ],
+      "defaultValue": "none"
+    },
+    "wolverine": {
+      "type": "computed",
+      "value": "(messaging == \"wolverine\")"
+    },
+    "appFixture": {
+      "type": "computed",
+      "value": "(jwt || valkey)"
+    },
+    "benchmarks": {
+      "type": "parameter",
+      "datatype": "bool",
+      "description": "Add a BenchmarkDotNet project (benchmarks/) to the solution; never part of dotnet test.",
+      "defaultValue": "false"
+    }
+  },
+  "specialCustomOperations": {
+    "**/*.slnx": {
+      "operations": [
+        {
+          "type": "conditional",
+          "configuration": {
+            "actionableIf": [
+              "<!--#if"
+            ],
+            "actionableElse": [
+              "<!--#else"
+            ],
+            "actionableElseif": [
+              "<!--#elseif",
+              "<!--#elif"
+            ],
+            "endif": [
+              "<!--#endif"
+            ],
+            "trim": true,
+            "wholeLine": true,
+            "evaluator": "C++"
+          }
+        }
+      ]
+    },
+    "**/*.md": {
+      "operations": [
+        {
+          "type": "conditional",
+          "configuration": {
+            "actionableIf": [
+              "<!--#if"
+            ],
+            "actionableElse": [
+              "<!--#else"
+            ],
+            "actionableElseif": [
+              "<!--#elseif",
+              "<!--#elif"
+            ],
+            "endif": [
+              "<!--#endif"
+            ],
+            "trim": true,
+            "wholeLine": true,
+            "evaluator": "C++"
+          }
+        }
+      ]
+    },
+    "**/*.http": {
+      "operations": [
+        {
+          "type": "conditional",
+          "configuration": {
+            "actionableIf": [
+              "#if"
+            ],
+            "actionableElse": [
+              "#else"
+            ],
+            "actionableElseif": [
+              "#elseif",
+              "#elif"
+            ],
+            "endif": [
+              "#endif"
+            ],
+            "trim": true,
+            "wholeLine": true,
+            "evaluator": "C++"
+          }
+        }
+      ]
+    }
+  },
+  "sources": [
+    {
+      "rename": {
+        "nuget.stamp.config": "nuget.config"
+      },
+      "modifiers": [
+        {
+          "exclude": [
+            "**/bin/**",
+            "**/obj/**",
+            "**/.idea/**",
+            "**/.vs/**",
+            "Directory.Build.targets"
+          ]
+        },
+        {
+          "condition": "(!postgres)",
+          "exclude": [
+            "**/Data/**",
+            "**/Features/Todos/TodoConfiguration.cs",
+            "**/Infrastructure/SchemaDriftTests.cs",
+            "**/Features/Todos/IdempotencyTests.cs"
+          ]
+        },
+        {
+          "condition": "(postgres)",
+          "exclude": [
+            "**/Features/Todos/TodoStore.cs"
+          ]
+        },
+        {
+          "condition": "(!jwt)",
+          "exclude": [
+            "**/Auth/**",
+            "**/Features/Caller/**",
+            "**/Infrastructure/AuthTests.cs"
+          ]
+        },
+        {
+          "condition": "(!caching)",
+          "exclude": [
+            "**/Infrastructure/CacheTests.cs"
+          ]
+        },
+        {
+          "condition": "(!appFixture)",
+          "exclude": [
+            "**/Infrastructure/AppFixture.cs"
+          ]
+        },
+        {
+          "condition": "(!wolverine)",
+          "exclude": [
+            "**/WebApiTemplate.Contracts/**",
+            "**/Features/Todos/TodoCreatedHandler.cs",
+            "**/Features/Todos/MessagingTests.cs",
+            "**/Architecture/MessagesAreImmutableContracts.cs"
+          ]
+        },
+        {
+          "condition": "(!benchmarks)",
+          "exclude": [
+            "benchmarks/**"
+          ]
+        }
+      ]
+    }
+  ]
+}

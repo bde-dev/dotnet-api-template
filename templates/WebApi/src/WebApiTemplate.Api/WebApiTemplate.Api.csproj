@@ -1,0 +1,51 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <DockerDefaultTargetOS>Linux</DockerDefaultTargetOS>
+  </PropertyGroup>
+
+  <!--#if (wolverine) -->
+  <ItemGroup>
+    <ProjectReference Include="..\WebApiTemplate.Contracts\WebApiTemplate.Contracts.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="BdeDev.Messaging" />
+  </ItemGroup>
+  <!--#endif -->
+
+  <!--#if (caching && !valkey) -->
+  <ItemGroup>
+    <PackageReference Include="BdeDev.Caching" />
+  </ItemGroup>
+  <!--#endif -->
+  <!--#if (valkey) -->
+  <ItemGroup>
+    <PackageReference Include="BdeDev.Caching.Valkey" />
+  </ItemGroup>
+  <!--#endif -->
+
+  <ItemGroup>
+    <PackageReference Include="BdeDev.Api" />
+    <PackageReference Include="BdeDev.Observability" />
+  </ItemGroup>
+
+  <!--#if (jwt) -->
+  <ItemGroup>
+    <PackageReference Include="BdeDev.Auth" />
+  </ItemGroup>
+  <!--#endif -->
+
+  <!--#if (postgres) -->
+  <ItemGroup>
+    <PackageReference Include="BdeDev.Data.Postgres" />
+  </ItemGroup>
+  <!--#endif -->
+
+  <ItemGroup>
+    <Content Include="..\..\.dockerignore">
+      <Link>.dockerignore</Link>
+    </Content>
+  </ItemGroup>
+
+</Project>

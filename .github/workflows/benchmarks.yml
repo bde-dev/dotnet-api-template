@@ -1,0 +1,51 @@
+# Manual: stamp with --benchmarks from the published feed, run the exemplar as a dry
+# job (one iteration, proving the harness end to end on a shared runner, where timings
+# mean nothing), and keep the results as a run artifact. Never part of a push.
+name: Benchmarks
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  dry-run:
+    runs-on: ubuntu-latest
+    env:
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
+        with:
+          dotnet-version: 11.0.x
+
+      - name: Fetch the install script
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          path: repo
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/canary-install.sh
+            scripts/release-version.sh
+          sparse-checkout-cone-mode: false
+
+      - name: Install the latest pack from the feed alone and stamp with benchmarks
+        run: |
+          bash repo/scripts/canary-install.sh
+          dotnet new bde-webapi -n Probe -o probe --benchmarks
+
+      - name: Build (warnings are errors)
+        working-directory: probe
+        run: dotnet build -c Release -warnaserror
+
+      - name: Run the exemplar as a dry job
+        working-directory: probe
+        run: dotnet run -c Release --no-build --project benchmarks/Probe.Benchmarks -- --filter '*' -j Dry
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          overwrite: true
+          name: BenchmarkDotNet.Artifacts
+          path: probe/BenchmarkDotNet.Artifacts/
+          if-no-files-found: error

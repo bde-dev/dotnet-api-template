@@ -1,0 +1,151 @@
+# The consumer canary: the path a real consumer takes, with no template content from this checkout.
+name: Consumer
+
+on:
+  schedule:
+    - cron: "17 6 * * 1" # Mondays 06:17 UTC
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The BdeDev.Templates version to install; the latest release when empty
+        type: string
+        default: ""
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: true
+      tag:
+        type: string
+        required: true
+      commit:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  stamp:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - stamp: default
+            args: ""
+          - stamp: all-symbols
+            args: --database postgres --auth jwt --cache valkey --messaging wolverine --benchmarks
+    env:
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      CANARY_VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
+        with:
+          dotnet-version: 11.0.x
+
+      # The check scripts are the only files taken from this checkout; everything they check came from the feed.
+      - name: Fetch the check scripts
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          path: repo
+          persist-credentials: false
+          ref: ${{ inputs.commit || github.sha }}
+          sparse-checkout: |
+            scripts/canary-image-agent-files.sh
+            scripts/canary-install.sh
+            scripts/canary-pins-at.sh
+            scripts/PinsRead.proj
+            scripts/check-stamped-ci.sh
+            scripts/check-stamped-image.sh
+            scripts/release-version.sh
+          sparse-checkout-cone-mode: false
+
+      - name: Install the pack from the feed alone, at exactly the version named when one is
+        run: bash repo/scripts/canary-install.sh "$CANARY_VERSION"
+
+      - name: Stamp
+        run: dotnet new bde-webapi -n Probe -o probe ${{ matrix.args }}
+
+      - name: Stamp pins its opinions at the installed pack version
+        run: bash repo/scripts/canary-pins-at.sh probe/Directory.Packages.props "$PACK_VERSION"
+
+      - name: The stamp's own CI steps pass (restore, build, format, test)
+        run: bash repo/scripts/check-stamped-ci.sh probe
+
+      - name: The stamp's Dockerfile restores from the whole context and holds the token to restore
+        run: bash repo/scripts/check-stamped-image.sh probe
+
+      - name: Docker build the stamp
+        working-directory: probe
+        run: docker build --secret id=github_token,env=GITHUB_TOKEN -f src/Probe.Api/Dockerfile -t probe:ci .
+
+      - name: The runtime image carries no agent file
+        run: bash repo/scripts/canary-image-agent-files.sh probe:ci
+
+  renovate:
+    runs-on: ubuntu-latest
+    env:
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      CANARY_VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
+        with:
+          dotnet-version: 11.0.x
+
+      - name: Fetch the check scripts
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          path: repo
+          persist-credentials: false
+          ref: ${{ inputs.commit || github.sha }}
+          sparse-checkout: |
+            scripts/canary-install.sh
+            scripts/canary-renovate-report.sh
+            scripts/canary-stale-pins.sh
+            scripts/PinsRead.proj
+            scripts/release-version.sh
+          sparse-checkout-cone-mode: false
+
+      - name: Install the pack from the feed alone and stamp
+        run: |
+          bash repo/scripts/canary-install.sh "$CANARY_VERSION"
+          dotnet new bde-webapi -n Probe -o probe
+
+      - name: Make the opinion pins stale, every one of them
+        run: bash repo/scripts/canary-stale-pins.sh probe/Directory.Packages.props
+
+      - name: Renovate (local platform, lookup only)
+        run: |
+          chmod a+w probe
+          docker run --rm -v "$PWD/probe:/repo" -w /repo \
+            -e RENOVATE_PLATFORM=local -e LOG_LEVEL=debug \
+            -e RENOVATE_REPORT_TYPE=file -e RENOVATE_REPORT_PATH=/repo/renovate-report.json \
+            -e RENOVATE_HOST_RULES='[{"matchHost":"nuget.pkg.github.com","hostType":"nuget","username":"${{ github.repository_owner }}","password":"'"$GITHUB_TOKEN"'"}]' \
+            renovate/renovate:latest > renovate.log 2>&1
+
+      - name: Renovate looked up every BdeDev.* pin of the stamp's Directory.Packages.props there, moves it on the grouped branch, and never offers a prerelease to a stable pin
+        run: bash repo/scripts/canary-renovate-report.sh probe/renovate-report.json "$PACK_VERSION" probe
+
+  record:
+    needs: [stamp, renovate]
+    if: ${{ inputs.version }}
+    runs-on: ubuntu-latest
+    env:
+      CANARY_VERSION: ${{ inputs.version }}
+      CANARY_TAG: ${{ inputs.tag }}
+      CANARY_COMMIT: ${{ inputs.commit }}
+    steps:
+      - name: The version, tag and commit this canary passed, for the release gate and Auto release to find
+        run: |
+          mkdir -p canary
+          jq -n --arg version "$CANARY_VERSION" --arg tag "$CANARY_TAG" --arg commit "$CANARY_COMMIT" --arg run "$GITHUB_RUN_ID" \
+            '{version: $version, tag: $tag, commit: $commit, run: $run}' > canary/canary.json
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          overwrite: true
+          name: canary-${{ inputs.version }}
+          path: canary/canary.json
+          if-no-files-found: error

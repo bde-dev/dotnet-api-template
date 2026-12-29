@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The house test host plus a throwaway PostgreSQL: Testcontainers owns the
+       container, the app under test is pointed at it through configuration,
+       and Respawn empties the tables between test classes. -->
+  <PropertyGroup>
+    <Title>BdeDev test host with PostgreSQL</Title>
+    <Description>ApiFixture with a Testcontainers PostgreSQL container and Respawn table resets for ASP.NET Core integration tests.</Description>
+    <PackageTags>xunit;testing;testcontainers;postgresql;respawn</PackageTags>
+    <TargetFramework>net11.0</TargetFramework>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\BdeDev.Data.Postgres\BdeDev.Data.Postgres.csproj" />
+    <ProjectReference Include="..\BdeDev.Testing\BdeDev.Testing.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Respawn" PrivateAssets="none" />
+    <PackageReference Include="Testcontainers.PostgreSql" PrivateAssets="none" />
+  </ItemGroup>
+
+</Project>

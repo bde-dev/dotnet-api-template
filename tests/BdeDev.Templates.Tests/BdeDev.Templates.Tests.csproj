@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <AssemblyMetadata Include="BdeDevVersion" Value="$(BdeDevVersion)" />
+    <AssemblyMetadata Include="NETCoreSdkVersion" Value="$(NETCoreSdkVersion)" />
+  </ItemGroup>
+
+</Project>
