@@ -140,6 +140,10 @@ jobs:
         if: ${{ !cancelled() && steps.pack.outcome == 'success' }}
         run: bash tests/scripts/check-advisories.sh
 
+      - name: The urgent Renovate step acts on high and critical advisories alone, once each
+        if: ${{ !cancelled() && steps.pack.outcome == 'success' }}
+        run: bash tests/scripts/urgent-renovate.sh
+
       - name: The in-place template builds with warnings as errors, is format-clean and passes its tests
         if: ${{ !cancelled() && steps.pack.outcome == 'success' }}
         working-directory: templates/WebApi

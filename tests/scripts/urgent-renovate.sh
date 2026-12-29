@@ -166,6 +166,7 @@ check "an empty log fails" exited 1 "its advisories are unknown"
 
 workflow="$root/.github/workflows/urgent-renovate.yml"
 holds() { grep -qF -- "$1" "$workflow"; }
+check "the workflow waits on the name build.yml carries" holds "    workflows: [$(sed -n 's/^name: //p' "$root/.github/workflows/build.yml")]"
 check "only a completed Build on main starts the workflow" holds "    branches: [main]"
 check "only a push or the schedule counts, never a pull request" holds "contains(fromJSON('[\"push\", \"schedule\"]'), github.event.workflow_run.event)"
 check "a fork's run never counts" holds "github.event.workflow_run.head_repository.full_name == github.repository"

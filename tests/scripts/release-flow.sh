@@ -1267,7 +1267,7 @@ text_check "the packages' artifact is named for its version on both sides, since
   test "$(grep -cF "$artifact_name" "$workflow/release.yml")" = 2
 same "text check: scripts/NuspecRead.proj, which publish runs, names no SDK, import, target file or package" \
   "$(grep -niE 'Sdk=|<Sdk|<Import|PackageReference|UsingTask|<Exec' "$source_root/scripts/NuspecRead.proj" || true)" ""
-for script in packed-digests template-combinations shards take-pack; do
+for script in packed-digests template-combinations shards take-pack urgent-renovate; do
   text_check "a change to scripts/$script.sh alone starts no automatic release, in the script and in the workflow" \
     test "$(cat "$source_root/scripts/auto-release.sh" "$workflow/auto-release.yml" | grep -cE "^ +(- \")?scripts/$script\.sh\"?$")" = 2
 done
