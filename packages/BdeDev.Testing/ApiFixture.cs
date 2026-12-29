@@ -1,3 +1,5 @@
+using System.Globalization;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Xunit;
 
@@ -14,6 +16,8 @@ namespace BdeDev.Testing;
 public class ApiFixture<TEntryPoint> : WebApplicationFactory<TEntryPoint>, IAsyncLifetime
     where TEntryPoint : class
 {
+    private static readonly string _noLimit = int.MaxValue.ToString(CultureInfo.InvariantCulture);
+
     public virtual async ValueTask InitializeAsync()
     {
         await StartDependenciesAsync();
@@ -22,4 +26,15 @@ public class ApiFixture<TEntryPoint> : WebApplicationFactory<TEntryPoint>, IAsyn
 
     /// <summary>Starts what the app reads at boot; runs before the host is built.</summary>
     protected virtual ValueTask StartDependenciesAsync() => ValueTask.CompletedTask;
+
+    /// <summary>
+    /// Lifts the app's request rate, because a whole suite reaches it as one caller within a minute.
+    /// A derived fixture calls this first; a test of the rate sets it again with <c>WithWebHostBuilder</c>.
+    /// </summary>
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        builder.UseSetting("HttpFloor:RequestsPerMinutePerSubject", _noLimit);
+        builder.UseSetting("HttpFloor:RequestsPerMinutePerAddress", _noLimit);
+    }
 }

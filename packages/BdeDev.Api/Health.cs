@@ -3,7 +3,10 @@ using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 
 namespace BdeDev.Api;
 
-/// <summary>The liveness and readiness endpoints, anonymous because the platform probing them holds no token.</summary>
+/// <summary>
+/// The liveness and readiness endpoints, anonymous because the platform probing them holds no token,
+/// and outside the request rate because a refused probe restarts a healthy service.
+/// </summary>
 public static class Health
 {
     /// <summary>The tag a health check carries to count toward readiness.</summary>
@@ -18,11 +21,12 @@ public static class Health
     {
         ArgumentNullException.ThrowIfNull(app);
         app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false })
-            .AllowAnonymous();
+            .AllowAnonymous()
+            .DisableRateLimiting();
         app.MapHealthChecks("/health/ready", new HealthCheckOptions
         {
             Predicate = check => check.Tags.Contains(ReadyTag),
-        }).AllowAnonymous();
+        }).AllowAnonymous().DisableRateLimiting();
         return app;
     }
 }

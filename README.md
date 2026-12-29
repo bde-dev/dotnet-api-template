@@ -205,7 +205,7 @@ sample, each consuming the one before and none pinning again. A new dependency t
 
    | Concern | Package | Testing twin |
    |---|---|---|
-   | always-on API surface (OpenAPI, Scalar, problem+json, health, validation) | `BdeDev.Api` | |
+   | always-on API surface (OpenAPI, Scalar, HTTP floor, problem+json, health, validation) | `BdeDev.Api` | |
    | observability | `BdeDev.Observability` | |
    | `--auth jwt` | `BdeDev.Auth` | `BdeDev.Testing.Jwt` |
    | `--database postgres` | `BdeDev.Data.Postgres` | `BdeDev.Testing.Postgres` |

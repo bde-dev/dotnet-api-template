@@ -11,6 +11,7 @@ public static class ApiExtensions
 {
     /// <summary>
     /// Registers the OpenAPI document, problem+json for every error, the health check service,
+    /// the services <see cref="HttpFloor.UseHttpFloor"/> needs,
     /// and every FluentValidation validator declared in the assembly of <typeparamref name="TAssemblyMarker"/>.
     /// </summary>
     /// <typeparam name="TAssemblyMarker">Any type in the app's own assembly, usually <c>Program</c>.</typeparam>
@@ -21,6 +22,7 @@ public static class ApiExtensions
         builder.Services.AddOpenApi();
         builder.Services.AddProblemDetails();
         builder.Services.AddHealthChecks();
+        builder.Services.AddRateLimiter(_ => { });
         builder.Services.AddValidatorsFromAssemblyContaining<TAssemblyMarker>();
         return builder;
     }
