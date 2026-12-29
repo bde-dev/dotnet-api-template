@@ -896,6 +896,28 @@ rm "$work/downloaded/BdeDev.Templates.0.1.1.nupkg"
 build_digests="$(bash "$source_root/scripts/packed-digests.sh" write "$work/downloaded")"
 take "a pack with no template pack has no version and is refused" 1 "holds no template pack"
 
+echo "--- the conditions a template's files carry"
+conditional="$work/conditional"
+mkdir -p "$conditional/.template.config"
+echo '{}' > "$conditional/.template.config/template.json"
+condition_check() {
+  printf 'kept\n%s\nkept\n#endif\n' "$4" > "$conditional/$5"
+  expect "$1" "$2" "$3" bash "$source_root/scripts/check-template-conditions.sh" "$conditional"
+  rm "$conditional/$5"
+}
+condition_check "a bare negation is refused, by file and line, with the form to write" 1 "Api.cs:2: the template engine can misread '#if !postgres'; write '#if (!postgres)'" '#if !postgres' Api.cs
+condition_check "so is a negation joined to a symbol" 1 "write '#if (valkey && !postgres)'" '#if valkey && !postgres' Api.cs
+condition_check "so is a bare join" 1 "write '#elif (jwt || valkey)'" '#elif jwt || valkey' Api.cs
+condition_check "so are two parenthesised halves joined with nothing around them" 1 "write '#if ((jwt) && (!postgres))'" '#if (jwt) && (!postgres)' Api.cs
+condition_check "so is one in a markup file" 1 "Api.csproj:2: the template engine can misread '#elseif !jwt'; write '#elseif (!jwt)'" '  <!--#elseif !jwt -->' Api.csproj
+condition_check "so is one in a JSON file" 1 "write '#if (!jwt)'" '  //#if !jwt' appsettings.json
+condition_check "a symbol alone needs no parentheses" 0 "OK, 1 condition(s)" '#if postgres' Api.cs
+condition_check "a negation in parentheses is read as written" 0 "OK, 1 condition(s)" '<!--#if (caching && !valkey) -->' Api.props
+expect "a folder that is no template is refused, not passed for having no condition" 1 "holds no .template.config/template.json" \
+  bash "$source_root/scripts/check-template-conditions.sh" "$work/bin"
+expect "every template of this repository passes" 0 "in $(find "$source_root/templates" -mindepth 1 -maxdepth 1 -type d | wc -l) template(s)" \
+  bash "$source_root/scripts/check-template-conditions.sh"
+
 echo "--- the combinations a template.json produces"
 combinations_of() {
   bash "$source_root/scripts/template-combinations.sh" "$1"
@@ -1598,8 +1620,8 @@ suites="$(sed '/^$/d' <<<"$suites")"
 text_check "build.yml's check jobs have at least ten steps that check, build or test" test "$(count_lines "$suites")" -ge 10
 same "text check: each of them reports whatever failed before it in its job, so its if: names !cancelled()" "$(grep -vF "if: \${{ !cancelled() && " <<<"$suites" || true)" ""
 same "text check: build.yml runs each suite in one job" \
-  "$(grep -oE 'check-dotnet-major.sh|check-pins.sh|check-stamped-ci-restores.sh|release-flow.sh|working-directory: [A-Za-z./]+' <<<"$(for check in $checks; do job_block build.yml "$check"; done)" | sed 's/^working-directory: //' | paste -sd' ' -)" \
-  "check-dotnet-major.sh check-pins.sh check-stamped-ci-restores.sh templates/WebApi samples/Todo release-flow.sh tests/BdeDev.Observability.Tests tests/BdeDev.Build.Analyzers.Tests tests/BdeDev.Ownership.Tests tests/BdeDev.Templates.Tests tests/BdeDev.Templates.Tests"
+  "$(grep -oE 'check-dotnet-major.sh|check-pins.sh|check-template-conditions.sh|check-stamped-ci-restores.sh|release-flow.sh|working-directory: [A-Za-z./]+' <<<"$(for check in $checks; do job_block build.yml "$check"; done)" | sed 's/^working-directory: //' | paste -sd' ' -)" \
+  "check-dotnet-major.sh check-pins.sh check-template-conditions.sh check-stamped-ci-restores.sh templates/WebApi samples/Todo release-flow.sh tests/BdeDev.Observability.Tests tests/BdeDev.Build.Analyzers.Tests tests/BdeDev.Ownership.Tests tests/BdeDev.Templates.Tests tests/BdeDev.Templates.Tests"
 text_check "build.yml resolves the commit once, in the pack job, which hands it over" \
   has_all "$(job_block build.yml pack)" "ref: \${{ inputs.ref }}" "commit: \${{ steps.find.outputs.commit }}" "commit=\$(git rev-parse HEAD)"
 same "text check: every job that checks the pack, and the proof job, check out that commit and never the ref it came from" \

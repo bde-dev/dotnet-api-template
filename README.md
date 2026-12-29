@@ -359,6 +359,10 @@ changed, stamp the new version beside your project with the same name and symbol
   from the release tags. `check-pins.sh` holds every third-party version
   to the root `Directory.Packages.props`, with `PinScan.proj` reading package items out of
   every project file through MSBuild's `XmlPeek`.
+- `scripts/check-template-conditions.sh` refuses a template condition that negates or joins
+  symbols without parentheses around the whole. The template engine takes a bare
+  `#if !postgres` as true and reads only the first symbol of a bare join, while the compiler
+  of the in-place build reads both as written.
 - `scripts/check-stamped-ci.sh` replays a stamp's own CI steps from its workflow file, and
   with `--breaks` seeds a compile error, a formatting violation, a failing test and a
   third-party pin and expects each to turn them red. `scripts/check-stamped-image.sh` holds a
