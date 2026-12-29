@@ -81,7 +81,7 @@ public sealed record InteractionScenario(Func<Interaction, Task> Handle)
     public static IReadOnlyList<DiscordRequest> SentAfterStart(FakeDiscord discord)
     {
         ArgumentNullException.ThrowIfNull(discord);
-        return [.. discord.Requests.Except(discord.Registrations)];
+        return [.. discord.Requests.Except(discord.Registrations).Where(request => request.Path is not "/applications/@me")];
     }
 
     public static async Task<OtlpPayload.Span> FinishAsync(DiscordHost host, SentInteraction sent)

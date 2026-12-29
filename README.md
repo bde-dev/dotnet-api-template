@@ -601,6 +601,11 @@ nowhere. The default is one guild because an application's global commands are s
 guild it is installed in. A value that cannot be read stops the host too, with an error that names the
 key and never prints the value, in case it is a token under the wrong key.
 
+An application with an **Interactions Endpoint URL** set in Discord's developer portal gets its commands and
+clicks there and none over the gateway, so a bot on it registers its commands, reads as ready and never
+hears a person. The bot reads its application's record once it is connected and writes one Warning when the
+field is set. Readiness stays as it is, because the connection is sound and a restart would not help.
+
 Call `AddDiscordBot` once and declare every module in it; a second call is refused. Interaction handlers an
 app adds to NetCord itself, for a context type of its own, are outside the package.
 

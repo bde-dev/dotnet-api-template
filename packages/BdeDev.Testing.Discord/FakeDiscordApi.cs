@@ -9,6 +9,7 @@ namespace BdeDev.Testing.Discord;
 internal sealed class FakeDiscordApi : IDisposable
 {
     private const string VersionPrefix = "/api/v10";
+    private const string ApplicationRecordPath = "/applications/@me";
     private const int MissingAccess = 50001;
 
     private readonly HttpListener _listener = new();
@@ -39,6 +40,10 @@ internal sealed class FakeDiscordApi : IDisposable
     public bool RegistrationUnreachable { get; set; }
 
     public HttpStatusCode? ReplyRefusal { get; set; }
+
+    public HttpStatusCode? ApplicationRecordRefusal { get; set; }
+
+    public string? InteractionsEndpointUrl { get; set; }
 
     public TimeSpan ReplyDelay { get; set; }
 
@@ -176,7 +181,24 @@ internal sealed class FakeDiscordApi : IDisposable
         var path when path.StartsWith("/webhooks/", StringComparison.Ordinal) => new Answer(HttpStatusCode.OK, InteractionPayload.Message("").ToJsonString()),
         _ when IsChannelMessage(request) => new Answer(HttpStatusCode.OK, InteractionPayload.Message("").ToJsonString()),
         var path when path.EndsWith("/commands", StringComparison.Ordinal) => AnswerAboutCommands(request),
+        ApplicationRecordPath => ApplicationRecordRefusal is { } refusal
+            ? Refused(refusal, "The fake refuses the application's record.")
+            : new Answer(HttpStatusCode.OK, ApplicationRecord().ToJsonString()),
         _ => new Answer(HttpStatusCode.OK, "{}"),
+    };
+
+    private JsonObject ApplicationRecord() => new()
+    {
+        ["id"] = InteractionPayload.Id(FakeDiscord.ApplicationId),
+        ["name"] = "bot",
+        ["icon"] = null,
+        ["description"] = "",
+        ["bot_public"] = false,
+        ["bot_require_code_grant"] = false,
+        ["verify_key"] = "",
+        ["team"] = null,
+        ["flags"] = 0,
+        ["interactions_endpoint_url"] = InteractionsEndpointUrl,
     };
 
     private bool IsFirstAnswer(string callbackPath)
