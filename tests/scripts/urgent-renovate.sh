@@ -77,7 +77,19 @@ status=0
 output=""
 release() {
   status=0
-  output="$(PATH="$work/bin:$PATH" GITHUB_REPOSITORY=owner/service URGENT_RENOVATE_WAIT=0 bash "$script" 7 2 2>&1)" || status=$?
+  output="$(PATH="$work/bin:$PATH" GITHUB_REPOSITORY=owner/service URGENT_RENOVATE_WAIT=0 bash "${1:-$script}" 7 2 2>&1)" || status=$?
+}
+
+renamed() {
+  local dir="$work/renamed-$RANDOM"
+  mkdir -p "$dir/scripts"
+  cp "$script" "$dir/scripts/"
+  jq "$1" "$root/renovate.json" > "$dir/renovate.json"
+  release "$dir/scripts/urgent-renovate.sh"
+}
+dashboard_resets() {
+  jq '.body |= gsub(" - \\[x\\] <!-- unschedule"; " - [ ] <!-- unschedule")' "$STATE/issue.json" > "$STATE/next"
+  mv "$STATE/next" "$STATE/issue.json"
 }
 
 check() {
@@ -105,15 +117,50 @@ check "the patches are ticked" ticked "$patches"
 check "the minors are ticked" ticked "$minors"
 check "a major still waits for its approval" unticked "$majors"
 check "a comment names the package, its version and the advisory" commented "\`Some.Package\` 1.2.3: https://github.com/advisories/GHSA-aaaa-bbbb-cccc"
-: > "$STATE/calls"
+dashboard_resets
+check "Renovate's own run clears the ticks" unticked "$patches"
 release
-check "the same advisory on the next red Build is not released again" exited 0 "already been taken to Renovate"
-check "and nothing is written the second time" wrote 0
+check "the same advisory on the next red Build releases the updates again, since the first time may have achieved nothing" exited 0 "for GHSA-aaaa-bbbb-cccc"
+check "the patches are ticked again" ticked "$patches"
+check "the minors are ticked again" ticked "$minors"
+check "and it is not commented on twice" comments 1
 
 { high; found "$in_checkout" error NU1904 Other.Package 4.5.6 critical GHSA-dddd-eeee-ffff; } > "$STATE/log-2"
 release
-check "a new critical advisory beside a handled one is released" exited 0 "for GHSA-dddd-eeee-ffff"
+check "a new critical advisory beside a known one is released" exited 0 "for GHSA-aaaa-bbbb-cccc GHSA-dddd-eeee-ffff"
 check "and its comment is the second" comments 2
+check "which names the new advisory" commented "GHSA-dddd-eeee-ffff"
+check "and not the known one again" test "$(jq -r '.[1].body' "$STATE/comments.json" | grep -c GHSA-aaaa-bbbb-cccc || true)" -eq 0
+
+high | state edited
+jq --arg body "## PR Edited (Blocked)"$'\n\n'" - [ ] <!-- rebase-branch=renovate/patch-third-party -->third-party"$'\n\n'"## Awaiting Schedule"$'\n\n'" - [ ] ${minors}minors"$'\n' '.body = $body' "$STATE/issue.json" > "$STATE/next"
+mv "$STATE/next" "$STATE/issue.json"
+release
+check "a pull request edited by hand is left alone, because a tick would discard the edits" exited 0 "left renovate/patch-third-party alone"
+check "it is not ticked" unticked "$patches"
+check "the other lane is released" ticked "$minors"
+check "the comment says which one was left alone" commented "The pull request on \`renovate/patch-third-party\` was edited by hand"
+
+high | state both-edited
+jq --arg body "Header"$'\r\n\r\n'"## PR Edited (Blocked)"$'\r\n\r\n'" - [ ] <!-- rebase-branch=renovate/patch-third-party -->a"$'\r\n'" - [ ] <!-- rebase-branch=renovate/third-party-minors -->b"$'\r\n' '.body = $body' "$STATE/issue.json" > "$STATE/next"
+mv "$STATE/next" "$STATE/issue.json"
+release
+check "with both edited by hand nothing is released" exited 0 "released nothing"
+check "the dashboard is not written, only the comment" wrote 1
+check "and the comment still tells a person" comments 1
+
+high | state renamed-plainly
+renamed '(.packageRules[] | select(.matchUpdateTypes == ["patch"]) | .groupName) = "Weekly Patches-2"'
+check "a group renamed in plain words is followed" ticked "<!-- unschedule-branch=renovate/patch-weekly-patches-2 -->"
+for name in "Bibliothèques" "libs & tools" "libs/tools" "libs." " libs"; do
+  high | state "renamed-$RANDOM"
+  NAME="$name" renamed '(.packageRules[] | select(.matchUpdateTypes == ["patch"]) | .groupName) = env.NAME'
+  check "a group named '$name' fails, named, instead of ticking a branch Renovate may not use" exited 1 "the group '$name'"
+  check "and writes nothing" wrote 0
+done
+high | state slugged
+renamed '(.packageRules[] | select(.matchUpdateTypes == ["minor"]) | .groupSlug) = "libs"'
+check "a group with a groupSlug fails, named" exited 1 "the group 'third-party minors'"
 
 found "$in_checkout" warning NU1903 Some.Package 1.2.3 high GHSA-aaaa-bbbb-cccc | state restored
 release

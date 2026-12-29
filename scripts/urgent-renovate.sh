@@ -58,10 +58,12 @@ ask "$work/handled" --paginate "repos/$repo/issues/$dashboard/comments?per_page=
 while read -r advisory package version; do
   grep -qxF "$advisory" "$work/handled" || echo "$advisory $package $version"
 done < "$work/urgent" > "$work/fresh"
-if [[ ! -s "$work/fresh" ]]; then
-  echo "urgent-renovate: every high or critical advisory of run $run has already been taken to Renovate"
-  exit 0
-fi
+
+unreadable="$(jq -r '[.packageRules[] | select(.groupName != null and (.matchUpdateTypes == ["patch"] or .matchUpdateTypes == ["minor"]))
+  | select(.groupSlug != null or (.groupName | test("^[A-Za-z0-9]+([ -]+[A-Za-z0-9]+)*$") | not)) | .groupName] | join(", ")' "$root/renovate.json")" ||
+  fail "renovate.json cannot be read"
+[[ -z "$unreadable" ]] ||
+  fail "the branch Renovate gives the group '$unreadable' cannot be worked out: name a group in plain letters, digits, spaces and hyphens, with no groupSlug"
 
 branches="$(jq -er '
   def slug: ascii_downcase | gsub("[^a-z0-9]+"; "-");
@@ -74,6 +76,17 @@ branches="$(jq -er '
   fail "renovate.json does not name one group of patches and one of minors"
 
 ask "$work/issue" "repos/$repo/issues/$dashboard"
+: > "$work/released"
+: > "$work/edited"
+while IFS= read -r branch; do
+  if jq -e --arg mark "-branch=$branch -->" '"\n" + (.body // "") | gsub("\r"; "") | split("\n## ")[] | select(startswith("PR Edited (Blocked)")) | contains($mark)' "$work/issue" | grep -qx true; then
+    echo "urgent-renovate: left $branch alone, because its pull request was edited by hand and a tick would discard the edits"
+    echo "$branch" >> "$work/edited"
+    continue
+  fi
+  echo "$branch" >> "$work/released"
+done <<<"$branches"
+
 while IFS= read -r branch; do
   jq --arg open " - [ ] <!-- unschedule-branch=$branch -->" --arg ticked " - [x] <!-- unschedule-branch=$branch -->" '
     .body = ((.body // "")
@@ -82,14 +95,21 @@ while IFS= read -r branch; do
         else . + "\n\n" + $ticked + "Released from the weekly window by a high or critical advisory\n" end)' \
     "$work/issue" > "$work/ticked"
   mv "$work/ticked" "$work/issue"
-done <<<"$branches"
+done < "$work/released"
 
 jq '{body}' "$work/issue" > "$work/patch"
-ask "$work/answer" -X PATCH "repos/$repo/issues/$dashboard" --input "$work/patch"
+if [[ -s "$work/released" ]]; then
+  ask "$work/answer" -X PATCH "repos/$repo/issues/$dashboard" --input "$work/patch"
+fi
 while IFS= read -r branch; do
   jq -e --arg ticked " - [x] <!-- unschedule-branch=$branch -->" '.body | contains($ticked)' "$work/answer" >/dev/null ||
     fail "the dashboard issue #$dashboard did not keep the tick for $branch"
-done <<<"$branches"
+done < "$work/released"
+echo "urgent-renovate: released $(paste -sd' ' "$work/released" | grep . || echo nothing) for $(cut -d' ' -f1 "$work/urgent" | sort -u | paste -sd' ')"
+if [[ ! -s "$work/fresh" ]]; then
+  echo "urgent-renovate: each of these advisories already has its comment on issue #$dashboard"
+  exit 0
+fi
 
 {
   echo "[Build](https://github.com/$repo/actions/runs/$run) on \`main\` is red on an advisory that does not wait for Monday:"
@@ -98,8 +118,14 @@ done <<<"$branches"
     echo "- \`$package\` $version: https://github.com/advisories/$advisory <!-- urgent-renovate $advisory -->"
   done < "$work/fresh"
   echo
-  echo "Renovate's next nightly run proposes the pending patches and minors outside the weekly window. When neither moves the package above to a patched version, pin that version by hand in \`Directory.Packages.props\` and reference it from the opinion package that brings it in."
+  while IFS= read -r branch; do
+    echo "Renovate's next nightly run brings \`$branch\` up to date outside the weekly window."
+  done < "$work/released"
+  while IFS= read -r branch; do
+    echo "The pull request on \`$branch\` was edited by hand, so it is left as it is: bring the patched version into it yourself."
+  done < "$work/edited"
+  echo
+  echo "When none of these moves the package above to a patched version, pin that version by hand in \`Directory.Packages.props\` and reference it from the opinion package that brings it in."
 } > "$work/comment"
 jq -Rs '{body: .}' "$work/comment" > "$work/post"
 ask "$work/answer" -X POST "repos/$repo/issues/$dashboard/comments" --input "$work/post"
-echo "urgent-renovate: released $(paste -sd' ' <<<"$branches") for $(cut -d' ' -f1 "$work/fresh" | sort -u | paste -sd' ')"
