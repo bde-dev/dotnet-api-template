@@ -23,6 +23,7 @@
     <CompilerVisibleProperty Include="BdeDevIntermediateOutputPath" />
     <CompilerVisibleProperty Include="BdeDevProjectReferences" />
     <CompilerVisibleProperty Include="BdeDevLatestAnalysisLevel" />
+    <CompilerVisibleProperty Include="BdeDevVersion" />
     <CompilerVisibleProperty Include="TreatWarningsAsErrors;CodeAnalysisTreatWarningsAsErrors;WarningsNotAsErrors" />
     <CompilerVisibleProperty Include="EnableNETAnalyzers;EnforceCodeStyleInBuild;Nullable" />
     <CompilerVisibleProperty Include="AnalysisLevel;AnalysisMode" />

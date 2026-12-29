@@ -161,14 +161,16 @@ rules and the guards with it, and no check in the stamp requires that reference.
 - A project's name is PascalCase, each dot-separated part an upper-case letter followed by
   letters and digits only (`BDE0022`), checked before anything else builds.
 - No comments in `.cs` files, tests included (`BDE0001`). The `BdeDev.*` packages keep `///`
-  on public API, because it ships to their callers.
+  on public API, because it ships to their callers. A project elsewhere whose name starts with
+  `BdeDev.` is a service like any other.
 - Banned constructs, from one list in `packages/BdeDev.Build/BannedConstructs.txt`: MediatR,
   Scrutor, a service enumerating its own assembly's types, a repository type, `Result<T>`, and
   a direct `IgnoreQueryFilters` outside the `BdeDev.*` packages.
 - Every `IEndpoint` is named in the route table class, `EndpointExtensions`, and every Wolverine
-  handler is declared with `.Handler<T>()` or named in a class called `Messaging`, as older
-  stamps do. The rule catches the one that was forgotten: it looks for the type's name there, so
-  a mention that maps or registers nothing satisfies it.
+  handler is declared with `.Handler<T>()` or registered in a class called `Messaging`, as older
+  stamps do. The rule catches the one that was forgotten: a call has to take the type, so a
+  `typeof` or a `nameof` beside the table satisfies nothing. It does not follow where that call
+  leads, so a `.Handler<T>()` on routes no host uses still passes.
 - The project's own namespaces are imported in `GlobalUsings.cs` only, and an `extension(...)`
   block holds extension properties or static members, never only instance methods.
 - SQL handed to EF as raw text, or to an ADO.NET command, is a compile-time constant

@@ -32,7 +32,7 @@ public sealed class CommentAnalyzer : DiagnosticAnalyzer
             return;
         }
 
-        var keepsPublicDocs = HouseScope.IsBdeDevPackage(model.Compilation);
+        var keepsPublicDocs = HouseScope.IsBdeDevPackage(model.Compilation, context.Options);
         var note = keepsPublicDocs ? PackageNote : "";
         var root = model.SyntaxTree.GetRoot(context.CancellationToken);
         foreach (var trivia in root.DescendantTrivia(descendIntoTrivia: true))
