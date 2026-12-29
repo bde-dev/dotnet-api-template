@@ -55,10 +55,10 @@ Each limit has a default in the package and is changed by an environment variabl
 |---|---|
 | `HttpFloor__MaxRequestBodyBytes` | the largest request body, in bytes |
 | `HttpFloor__RequestsPerMinutePerSubject` | requests a minute for each token subject |
-| `HttpFloor__RequestsPerMinutePerAddress` | requests a minute for each client address |
+| `HttpFloor__RequestsPerMinutePerAddress` | requests a minute for each client address, an IPv6 client counted by its /64 |
 | `HttpFloor__TrustedProxies` | the proxies whose `X-Forwarded-For` and `X-Forwarded-Proto` are believed: IP addresses or networks, separated by commas |
 
-Behind a proxy or an ingress, set `HttpFloor__TrustedProxies`. Without it every visitor arrives from the proxy's address and shares one allowance, and a request the proxy received over HTTPS looks like plain HTTP. Each running instance keeps its own count, so the rate a caller sees grows with the number of instances. The test fixtures lift the rate, because a suite is one caller.
+Behind a proxy or an ingress, set `HttpFloor__TrustedProxies`. Without it every visitor arrives from the proxy's address and shares one allowance, and a request the proxy received over HTTPS looks like plain HTTP; the service logs one warning naming the address when it ignores a forwarded header. Each running instance keeps its own count, so the rate a caller sees grows with the number of instances. The test fixtures lift the rate, because a suite is one caller.
 
 ## Adding a dependency
 

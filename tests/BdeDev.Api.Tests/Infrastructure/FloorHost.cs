@@ -40,6 +40,8 @@ public sealed class FloorHost : IAsyncDisposable
 
     public int NotesHandled => _received.Notes;
 
+    public IReadOnlyList<string> ProxyWarnings => [.. _received.Log.Warnings.Where(warning => warning.Contains(Floor.TrustedProxies, StringComparison.Ordinal))];
+
     public static Task<FloorHost> StartAsync(params string[] environment) =>
         StartAsync(Environments.Production, Tokens.None, environment);
 
@@ -100,6 +102,7 @@ public sealed class FloorHost : IAsyncDisposable
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { ContentRootPath = contentRoot, EnvironmentName = environmentName });
         builder.Logging.ClearProviders();
+        builder.Logging.AddProvider(received.Log);
         builder.WebHost.ConfigureKestrel(kestrel =>
         {
             kestrel.Listen(IPAddress.Loopback, 0);
@@ -170,6 +173,8 @@ public sealed class FloorHost : IAsyncDisposable
     private sealed class Received
     {
         private int _notes;
+
+        public CapturedLog Log { get; } = new();
 
         public int Notes => _notes;
 

@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Net;
+using System.Net.Sockets;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
@@ -11,6 +12,7 @@ using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace BdeDev.Api;
@@ -19,6 +21,7 @@ namespace BdeDev.Api;
 public static class HttpFloor
 {
     private const string SubjectClaim = "sub";
+    private const int OneCustomersIPv6Bytes = 64 / 8;
     private static readonly TimeSpan _window = TimeSpan.FromMinutes(1);
     private static readonly TimeSpan _strictTransportSecurityMaxAge = TimeSpan.FromDays(365);
 
@@ -39,11 +42,13 @@ public static class HttpFloor
     /// that takes more says so with <see cref="Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute"/>.</item>
     /// <item><c>HttpFloor__RequestsPerMinutePerSubject</c>, 100 when unset, for each token subject.</item>
     /// <item><c>HttpFloor__RequestsPerMinutePerAddress</c>, 50 when unset, for each client address, when the
-    /// request is not authenticated. A caller over either rate answers 429 with <c>Retry-After</c>.
+    /// request is not authenticated. An IPv6 client is counted by its /64, the smallest network one customer
+    /// holds, so changing address within it brings no fresh allowance. A caller over either rate answers 429 with <c>Retry-After</c>.
     /// Each running instance keeps its own count, and the endpoints of <see cref="Health.MapHealth"/> have no rate.</item>
     /// <item><c>HttpFloor__TrustedProxies</c>, none when unset: the comma-separated addresses or networks whose
     /// <c>X-Forwarded-For</c> and <c>X-Forwarded-Proto</c> are believed. A service behind a proxy it does not
-    /// name here sees the proxy as its one client. This setting alone decides, so
+    /// name here sees the proxy as its one client, and logs one warning naming the proxy's address when a
+    /// forwarded header arrives from it. This setting alone decides, so
     /// <c>ASPNETCORE_FORWARDEDHEADERS_ENABLED</c>, which believes every sender, has no effect.</item>
     /// </list>
     /// <para>
@@ -58,10 +63,12 @@ public static class HttpFloor
         var settings = HttpFloorSettings.Read(app.Configuration);
 
         ConfigureServer(app.Services.GetRequiredService<IOptions<KestrelServerOptions>>().Value, settings);
-        ConfigureForwardedHeaders(app.Services.GetRequiredService<IOptions<ForwardedHeadersOptions>>().Value, settings);
+        app.Services.GetRequiredService<IOptions<ForwardedHeadersOptions>>().Value.ForwardedHeaders = ForwardedHeaders.None;
         ConfigureHsts(app.Services.GetRequiredService<IOptions<HstsOptions>>().Value);
 
-        app.UseForwardedHeaders();
+        var proxies = new HttpFloorProxies(settings.TrustedNetworks(), app.Services.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(HttpFloor)));
+        app.Use(proxies.WarnOnceOfAnUntrustedSender);
+        app.UseForwardedHeaders(proxies.BelieveOnlyTheTrusted());
         if (!app.Environment.IsDevelopment())
         {
             app.UseHsts();
@@ -84,20 +91,6 @@ public static class HttpFloor
     {
         options.AddServerHeader = false;
         options.Limits.MaxRequestBodySize = settings.MaxRequestBodyBytes;
-    }
-
-    private static void ConfigureForwardedHeaders(ForwardedHeadersOptions options, HttpFloorSettings settings)
-    {
-        options.KnownProxies.Clear();
-        options.KnownIPNetworks.Clear();
-        foreach (var network in settings.TrustedNetworks())
-        {
-            options.KnownIPNetworks.Add(network);
-        }
-
-        var aProxyIsNamed = options.KnownIPNetworks.Count > 0;
-        options.ForwardedHeaders = aProxyIsNamed ? ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto : ForwardedHeaders.None;
-        options.ForwardLimit = null;
     }
 
     private static void ConfigureHsts(HstsOptions options)
@@ -132,8 +125,19 @@ public static class HttpFloor
             ? new Caller(IsSubject: true, subject)
             : new Caller(IsSubject: false, AddressOf(context.Connection.RemoteIpAddress));
 
-    private static string AddressOf(IPAddress? address) =>
-        (address is { IsIPv4MappedToIPv6: true } ? address.MapToIPv4() : address)?.ToString() ?? "";
+    private static string AddressOf(IPAddress? address) => HttpFloorProxies.WithoutIPv4Mapping(address) switch
+    {
+        null => "",
+        { AddressFamily: AddressFamily.InterNetworkV6 } wide => NetworkOf(wide),
+        var single => single.ToString(),
+    };
+
+    private static string NetworkOf(IPAddress address)
+    {
+        var bytes = address.GetAddressBytes();
+        Array.Clear(bytes, OneCustomersIPv6Bytes, bytes.Length - OneCustomersIPv6Bytes);
+        return new IPAddress(bytes).ToString();
+    }
 
     private static Task RefuseOversizedBody(HttpContext context, RequestDelegate next, long serviceLimit)
     {

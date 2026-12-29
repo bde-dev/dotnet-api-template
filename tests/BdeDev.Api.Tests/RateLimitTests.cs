@@ -80,4 +80,21 @@ public sealed class RateLimitTests
         Assert.Equal([HttpStatusCode.Unauthorized, HttpStatusCode.Unauthorized, HttpStatusCode.TooManyRequests], await Floor.StatusesAsync(stranger, "/ok", 3));
         Assert.Equal([HttpStatusCode.OK], await Floor.StatusesAsync(alice, "/ok", 1));
     }
+
+    [Theory]
+    [InlineData("2001:db8:1:1::1", "2001:db8:1:1:ffff:ffff:ffff:ffff", HttpStatusCode.TooManyRequests)]
+    [InlineData("2001:db8:1:1::1", "2001:db8:1:2::1", HttpStatusCode.OK)]
+    [InlineData("203.0.113.1", "::ffff:203.0.113.1", HttpStatusCode.TooManyRequests)]
+    [InlineData("::ffff:203.0.113.1", "::ffff:203.0.113.2", HttpStatusCode.OK)]
+    public async Task TheRateLimitCountsAnIPv6ClientByIts64AndAMappedAddressAsIPv4(string first, string second, HttpStatusCode secondsAnswer)
+    {
+        await using var host = await FloorHost.StartAsync($"{Floor.TrustedProxies}=127.0.0.2", $"{Floor.PerAddress}=1");
+        using var firstClient = host.Client(from: "127.0.0.2");
+        firstClient.DefaultRequestHeaders.Add("X-Forwarded-For", first);
+        using var secondClient = host.Client(from: "127.0.0.2");
+        secondClient.DefaultRequestHeaders.Add("X-Forwarded-For", second);
+
+        Assert.Equal([HttpStatusCode.OK], await Floor.StatusesAsync(firstClient, "/ok", 1));
+        Assert.Equal([secondsAnswer], await Floor.StatusesAsync(secondClient, "/ok", 1));
+    }
 }

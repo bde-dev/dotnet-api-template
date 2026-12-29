@@ -74,6 +74,52 @@ public sealed class ForwardedHeadersTests
         Assert.Equal([HttpStatusCode.OK, HttpStatusCode.TooManyRequests], await Floor.StatusesAsync(second, "/ok", 2));
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData(Proxy)]
+    public async Task AForwardedHeadersSenderThatIsNotTrustedIsWarnedOfOnce(string trusted)
+    {
+        await using var host = await FloorHost.StartAsync($"{Floor.TrustedProxies}={trusted}");
+        using var client = Forwarding(host, from: Stranger, Visitor);
+        using var another = Forwarding(host, from: "127.0.0.4", Visitor);
+
+        await Floor.StatusesAsync(client, "/ok", 3);
+        await Floor.StatusesAsync(another, "/ok", 1);
+
+        var warning = Assert.Single(host.ProxyWarnings);
+        Assert.Contains(Stranger, warning, StringComparison.Ordinal);
+        Assert.DoesNotContain(Visitor, warning, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("X-Forwarded-For", Visitor)]
+    [InlineData("X-Forwarded-Proto", "https")]
+    public async Task EitherForwardedHeadersNameAloneIsWarnedOf(string header, string value)
+    {
+        await using var host = await FloorHost.StartAsync();
+        using var client = host.Client(from: Stranger);
+        client.DefaultRequestHeaders.Add(header, value);
+
+        await Floor.StatusesAsync(client, "/ok", 1);
+
+        Assert.Single(host.ProxyWarnings);
+    }
+
+    [Theory]
+    [InlineData("ASPNETCORE_FORWARDEDHEADERS_ENABLED=false")]
+    [InlineData("ASPNETCORE_FORWARDEDHEADERS_ENABLED=true")]
+    public async Task ATrustedForwardedHeadersSenderIsNotWarnedOf(string frameworkSwitch)
+    {
+        await using var host = await FloorHost.StartAsync(frameworkSwitch, $"{Floor.TrustedProxies}={Proxy}");
+        using var proxied = Forwarding(host, from: Proxy, $"198.51.100.1, {Visitor}");
+        using var direct = host.Client(from: Stranger);
+
+        await Floor.StatusesAsync(proxied, "/ok", 2);
+        await Floor.StatusesAsync(direct, "/ok", 1);
+
+        Assert.Empty(host.ProxyWarnings);
+    }
+
     private static HttpClient Forwarding(FloorHost host, string from, string forwardedFor, string forwardedProto = "https")
     {
         var client = host.Client(from);
