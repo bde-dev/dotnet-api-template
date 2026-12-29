@@ -111,7 +111,9 @@ completes the same ones. The stamped `AGENTS.md` says how to give rows an owner,
 **Every stamp stands behind the HTTP floor**, one call into `BdeDev.Api`; the stamped
 `AGENTS.md` lists what it does and its settings, and a service behind a proxy has one to set. A
 body with no declared length answers 413 when the handler reads past the cap, so a handler that
-never reads its body still runs.
+never reads its body still runs. A service that needs `UsePathBase` and `UseRouting` calls them
+before `UseHttpFloor`, which has to know the endpoint to leave the health probes unlimited; it
+refuses to start when `UseRouting` comes after.
 
 **`compose.yaml` is for one developer's machine.** It runs the API in Development over plain HTTP
 with a known database password, so it publishes every port on `127.0.0.1` only; TLS is for

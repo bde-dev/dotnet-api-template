@@ -23,6 +23,8 @@ public static class ApiExtensions
         builder.Services.AddProblemDetails();
         builder.Services.AddHealthChecks();
         builder.Services.AddRateLimiter(_ => { });
+        builder.Services.AddSingleton<HttpFloorOrder>();
+        builder.Services.AddHostedService(services => services.GetRequiredService<HttpFloorOrder>());
         builder.Services.AddValidatorsFromAssemblyContaining<TAssemblyMarker>();
         return builder;
     }
