@@ -423,8 +423,9 @@ runs on:
   hand. A Build reads the labels its event carried when it started, so a label added to an open
   pull request counts from the next push, or from closing and reopening it.
 
-The full layer also fails on a known advisory at any severity in the in-place template, the sample
-or a stamp the template tests made, so one that only warns in a build is seen within the week.
+The Monday schedule also fails on a known advisory at any severity in the in-place template, the
+sample or a stamp the template tests made, so one that only warns in a build is seen within the
+week. No other run makes that check, so an advisory with no fix yet never holds back a release.
 `scripts/check-advisories.sh` reads NuGet's vulnerable-package listing of each restored solution, and
 a listing it cannot read fails too.
 
@@ -436,13 +437,17 @@ those marked `Layer=Full`, each listed by `dotnet test --list-tests`.
 ### Build packs once and checks side by side
 
 `build.yml` starts with one job, `pack`. It looks for the tree's proof and, when there is none,
-packs once and uploads the packages. Every other job waits for it, installs the pinned toolchain
+packs once and uploads the packages. Every other job but `advisories` waits for it, installs the pinned toolchain
 and takes that pack through `.github/actions/this-pack`, whose `scripts/take-pack.sh` holds the
 download to the SHA-256 digests `pack` handed over as a job output and reads the version from the
-packages themselves. Every job also checks out the commit `pack` resolved, so a branch that moves
+packages themselves. Those jobs also check out the commit `pack` resolved, so a branch that moves
 during the run changes nothing. All of them test the same bytes on the same tree.
 
 - `applications` runs the pin checks, the in-place template and the sample.
+- `advisories` runs on the Monday schedule alone. It waits for no other job, packs for itself and
+  checks the in-place template and the sample even when the tree is already proven, because an
+  advisory can be published after the proof. The stamps are checked by the `template-tests`
+  workers, so only when that run builds them.
 - `release-flow` runs the script tests.
 - `observability` runs its package's suite.
 - `analysers` runs the analyser and ownership suites and checks the format of the template tests.
