@@ -17,15 +17,21 @@ docker compose up --build             # the bot and the OTel collector
 
 These need the .NET 11 SDK, and Docker with Compose for the last one. The tests need neither Docker, nor a token, nor a connection to Discord.
 
-Restoring `BdeDev.*` packages, in the image build as well, needs `GITHUB_TOKEN` in the environment: a classic personal access token of any GitHub account with `read:packages` and no other scope. `nuget.config` reads it from there and never holds it.
+Restoring `BdeDev.*` packages, in the image build as well, needs `GITHUB_TOKEN` in the environment: a classic personal access token of any GitHub account with `read:packages` and no other scope. `nuget.config` reads it from there and never holds it. Set it without showing it:
+
+```bash
+printf 'GitHub token (read:packages only): '; read -rs GITHUB_TOKEN; echo; export GITHUB_TOKEN
+```
 
 ## Running it
 
 The bot needs two values of yours, a bot token and a server id:
 
-1. In the Discord developer portal, create an application. Its Bot page gives the token; its General Information page gives the application id.
+1. In the Discord developer portal, create an application. On its Bot page, Reset Token makes a token and shows it once, so keep it somewhere safe such as a password manager. Its General Information page gives the application id.
 2. Invite it to a server you manage, with your application id in this address: `https://discord.com/oauth2/authorize?client_id=APPLICATION_ID&scope=bot+applications.commands`
 3. Copy the server's id: turn on Developer Mode in Discord's Advanced settings, then right-click the server.
+
+The token is the bot: whoever holds it can act as it. It goes in the environment and never in `src/DiscordBotTemplate/appsettings.json`, `src/DiscordBotTemplate/appsettings.Development.json`, `src/DiscordBotTemplate/Properties/launchSettings.json` or any other tracked file. If one leaks, Reset Token on the Bot page makes a new one and stops the old one working.
 
 Give both to Compose, which reads them from the shell or from an untracked `.env` beside `compose.yaml`:
 
@@ -39,7 +45,7 @@ Then type `/ping` in the server and press the button. The collector prints the t
 
 If Discord says the application did not respond, look at Interactions Endpoint URL on the application's General Information page. A new application has none set, but an old one may, and then Discord sends every command and click there instead of to this bot. Clear it. The bot logs a Warning at start while it is set.
 
-To run the bot outside Compose, start the collector and pass the same two values under the names the bot binds:
+To run the bot outside Compose, start the collector and pass the same two values under the names the bot binds. `dotnet run` does not read `.env`, so they have to be set in this shell, as above:
 
 ```bash
 docker compose up -d collector
@@ -68,7 +74,7 @@ Write none of this in a handler:
 - **A trace.** Every command, button, select menu and modal runs in its own root span, with the ids of the person, server and channel, and the calls it makes as child spans.
 - **A failure reply.** Let an exception escape: the person reads one plain sentence and the trace id, and the log gets one Error line in that trace.
 - **Command registration.** On start the commands are registered in the one server `Discord:GuildId` names. `Discord:Registration` set to `Global` registers them everywhere instead, replacing the application's whole global list; `Off` registers nothing.
-- **A clean stop.** A stopping bot takes nothing new and waits for the handlers still running, up to the host's shutdown timeout, so a deploy leaves nobody without an answer.
+- **A clean stop.** A stopping bot takes nothing new and waits for the handlers still running, up to the host's shutdown timeout of 30 seconds. A platform that kills the container sooner cuts that short, and the people waiting get no answer: Docker allows 10 seconds unless told otherwise, which is why `compose.yaml` sets `stop_grace_period`. Wherever this bot runs, give it a grace period longer than the shutdown timeout.
 
 An exception's message is left out of traces and logs, because it can quote what a person typed. `AllowExceptionMessages<TException>()` in the `AddDiscordBot` call lets one exact type's messages in; allow only a type whose text never quotes a person.
 

@@ -10,6 +10,7 @@ services:
       - OTEL_EXPORTER_OTLP_ENDPOINT=http://collector:4317
       - Discord__Token=${DISCORD_TOKEN}
       - Discord__GuildId=${DISCORD_GUILD_ID}
+    stop_grace_period: 35s
     depends_on:
       collector:
         condition: service_started
