@@ -1,9 +1,6 @@
-using System.Collections.Concurrent;
 using System.Diagnostics;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 using NetCord;
-using NetCord.Hosting.Gateway;
 using NetCord.Rest;
 using NetCord.Services;
 using NetCord.Services.ApplicationCommands;
@@ -12,9 +9,8 @@ using NetCord.Services.ComponentInteractions;
 namespace BdeDev.Discord.Interactions;
 
 internal sealed partial class InteractionTracing(
-    IOptions<GatewayClientOptions> gateway,
-    AllowedExceptionMessages allowedMessages,
-    ConcurrentDictionary<ulong, OpenInteraction> openInteractions,
+    Redactor redactor,
+    OpenInteractions openInteractions,
     TimeProvider clock,
     ILogger<InteractionTracing> logger)
 {
@@ -22,20 +18,18 @@ internal sealed partial class InteractionTracing(
 
     public static readonly ActivitySource Source = new(SourceName);
 
-    private readonly Redactor _redactor = new(gateway.Value.Token, allowedMessages);
-
     public void Open(Interaction interaction, char? customIdSeparator)
     {
         var name = InteractionIdentity.NameOf(interaction, customIdSeparator);
         Activity.Current = null;
         var span = Source.StartActivity(ActivityKind.Server, tags: InteractionIdentity.TagsOf(interaction), name: name)
             ?? new Activity(name).Start();
-        openInteractions[interaction.Id] = new OpenInteraction(span, _redactor.For(interaction), clock);
+        openInteractions.Add(interaction.Id, new OpenInteraction(span, redactor.For(interaction), clock));
     }
 
     public async ValueTask CloseAsync(Interaction interaction, IExecutionResult result)
     {
-        if (!openInteractions.TryGetValue(interaction.Id, out var open))
+        if (!openInteractions.TryGet(interaction.Id, out var open))
         {
             throw new InvalidOperationException($"Interaction {interaction.Id} finished without a span: its pre-execution handler never ran.");
         }
@@ -50,18 +44,36 @@ internal sealed partial class InteractionTracing(
             }
             else if (result is IFailResult failure)
             {
-                Report(interaction, open, failure);
+                var unrecorded = Report(interaction, open, failure);
                 await AnswerAsync(interaction, open, $"Something went wrong while handling that. Reference: {open.Span.TraceId}");
+                unrecorded?.WriteTo(
+                    logger,
+                    LogLevel.Error,
+                    "The failure of interaction {InteractionId} could not be recorded",
+                    $"The failure of interaction {interaction.Id} could not be recorded",
+                    new KeyValuePair<string, object?>("InteractionId", interaction.Id));
             }
         }
         finally
         {
-            openInteractions.TryRemove(interaction.Id, out _);
-            open.Close();
+            openInteractions.Close(interaction.Id, open);
         }
     }
 
-    private void Report(Interaction interaction, OpenInteraction open, IFailResult failure)
+    private FailureAccount? Report(Interaction interaction, OpenInteraction open, IFailResult failure)
+    {
+        try
+        {
+            Record(interaction, open, failure);
+            return null;
+        }
+        catch (Exception exception)
+        {
+            return new FailureAccount(exception, open.Redactor);
+        }
+    }
+
+    private void Record(Interaction interaction, OpenInteraction open, IFailResult failure)
     {
         var kind = InteractionIdentity.KindOf(interaction);
         if (ExceptionBehind(failure) is not { } exception)

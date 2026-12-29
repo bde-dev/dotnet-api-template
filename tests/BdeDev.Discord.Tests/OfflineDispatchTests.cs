@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Options;
 using NetCord;
 using NetCord.Rest;
@@ -183,6 +184,33 @@ public sealed class OfflineDispatchTests
 
         Assert.StartsWith($"{key} is not set", refusal.Message, StringComparison.Ordinal);
         Assert.Equal(0, discord.Connections);
+    }
+
+    [Theory]
+    [InlineData(DiscordBotOptions.GuildIdKey, "is not a server id")]
+    [InlineData(DiscordBotOptions.RegistrationKey, "is not a registration scope")]
+    public async Task AValueUnderTheWrongKeyRefusesToStartWithoutPrintingIt(string key, string reason)
+    {
+        const string pasted = "pasted-secret-value";
+        using var discord = new FakeDiscord();
+
+        var refusal = await Assert.ThrowsAsync<OptionsValidationException>(
+            () => DiscordHost.StartAsync(discord, bot => bot.Commands<PingCommand>(), new Dictionary<string, string?>(StringComparer.Ordinal) { [key] = pasted }));
+
+        Assert.StartsWith($"{key} {reason}", refusal.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(pasted, refusal.ToString(), StringComparison.Ordinal);
+        Assert.Equal(0, discord.Connections);
+    }
+
+    [Fact]
+    public void ASecondCallIsRefusedNamingIt()
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.AddDiscordBot(bot => bot.Commands<PingCommand>());
+
+        var refusal = Assert.Throws<InvalidOperationException>(() => builder.AddDiscordBot(bot => bot.Commands<FindCommand>()));
+
+        Assert.StartsWith("AddDiscordBot was called twice", refusal.Message, StringComparison.Ordinal);
     }
 
     [Theory]

@@ -13,6 +13,7 @@ internal sealed partial class CommandRegistrar(
     GatewayClient client,
     IOptions<DiscordBotOptions> options,
     TimeProvider clock,
+    Redactor redactor,
     ILogger<CommandRegistrar> logger)
 {
     private static readonly TimeSpan _giveUpAfter = TimeSpan.FromSeconds(30);
@@ -39,7 +40,12 @@ internal sealed partial class CommandRegistrar(
         }
         catch (Exception exception) when (!stoppingToken.IsCancellationRequested)
         {
-            LogRefused(logger, scope, exception);
+            new FailureAccount(exception, redactor).WriteTo(
+                logger,
+                LogLevel.Error,
+                "The application commands could not be registered with scope {Scope}; the bot runs on with the commands Discord already holds",
+                $"The application commands could not be registered with scope {scope}; the bot runs on with the commands Discord already holds",
+                new KeyValuePair<string, object?>("Scope", scope));
             return RegistrationOutcome.Settled;
         }
     }
@@ -58,7 +64,4 @@ internal sealed partial class CommandRegistrar(
 
     [LoggerMessage(LogLevel.Information, "{Count} application commands registered with scope {Scope}")]
     private static partial void LogRegistered(ILogger logger, int count, CommandRegistration scope);
-
-    [LoggerMessage(LogLevel.Error, "The application commands could not be registered with scope {Scope}; the bot runs on with the commands Discord already holds")]
-    private static partial void LogRefused(ILogger logger, CommandRegistration scope, Exception exception);
 }

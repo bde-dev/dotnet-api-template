@@ -132,6 +132,45 @@ public sealed class IdsOnlyTests
     }
 
     [Fact]
+    public async Task AnAllowedExceptionWhoseMessageThrowsReadsAsLeftOutAndIsAnswered()
+    {
+        using var discord = new FakeDiscord();
+        await using var host = await InteractionScenario.StartAsync(
+            discord,
+            _ => throw new BrokenMessageException(),
+            logLevel: "Trace",
+            alsoDeclare: bot => bot.AllowExceptionMessages<BrokenMessageException>());
+
+        var sent = await InteractionScenario.SendAsync(discord, InteractionKind.Button);
+        var root = await InteractionScenario.FinishAsync(host, sent);
+
+        AssertRecordedWithoutMessages(host, root, typeof(BrokenMessageException).ToString());
+        Assert.Contains(root.TraceId, Assert.Single(discord.RepliesTo(sent)).Text, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(InteractionKind.Button)]
+    [InlineData(InteractionKind.SlashCommand)]
+    public async Task AFailureThatCannotBeRecordedIsStillAnsweredAndSaysSoWithoutAMessage(InteractionKind kind)
+    {
+        using var discord = new FakeDiscord();
+        await using var host = await InteractionScenario.StartAsync(
+            discord,
+            _ => throw new InvalidOperationException(Typed),
+            logLevel: "Trace",
+            services: services => LoggingThatFailsOnce.Add(services, "BdeDev.Discord.Interactions.InteractionTracing", Typed));
+
+        var sent = await InteractionScenario.SendAsync(discord, kind);
+        var root = await InteractionScenario.FinishAsync(host, sent);
+
+        Assert.Contains(root.TraceId, Assert.Single(discord.RepliesTo(sent)).Text, StringComparison.Ordinal);
+        var line = Assert.Single(ErrorLines.OfTheBot(host.Telemetry));
+        Assert.Contains("could not be recorded", line.Body, StringComparison.Ordinal);
+        Assert.Equal(root.TraceId, line.TraceId);
+        AssertNothingPersonal(host);
+    }
+
+    [Fact]
     public async Task AnAllowedTypeIsRecordedWithItsMessageAndItsCauseIsJudgedByItsOwnType()
     {
         using var discord = new FakeDiscord();
@@ -234,6 +273,11 @@ public sealed class IdsOnlyTests
         public override string StackTrace => Typed;
 
         public override string ToString() => Typed;
+    }
+
+    private sealed class BrokenMessageException : Exception
+    {
+        public override string Message => throw new InvalidOperationException(Typed);
     }
 
     private sealed class DerivedAggregateException : AggregateException;

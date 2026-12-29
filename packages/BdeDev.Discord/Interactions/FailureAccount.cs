@@ -18,28 +18,35 @@ internal sealed class FailureAccount(Exception exception, Redactor redactor)
         [
             .. values,
             .. Attributes(),
+            .. WithCauses(exception).SelectMany(FaultCodes.Of).DistinctBy(code => code.Key, StringComparer.Ordinal),
             new("Failure", _detail),
             new("{OriginalFormat}", $"{template}: {{Failure:l}}"),
         ];
         logger.Log(level, default, state, exception: null, (_, _) => $"{text}: {_detail}");
     }
 
-    private static string Describe(Exception exception, Redactor redactor)
+    private static Exception[] CausesOf(Exception exception) => exception switch
     {
-        IEnumerable<Exception> causes = exception switch
-        {
-            AggregateException aggregate => aggregate.InnerExceptions,
-            { InnerException: { } inner } => [inner],
-            _ => [],
-        };
+        AggregateException aggregate => [.. aggregate.InnerExceptions],
+        { InnerException: { } inner } => [inner],
+        _ => [],
+    };
 
-        return string.Join(
-            Environment.NewLine,
-            [
-                $"{exception.GetType()}: {redactor.MessageOf(exception)}",
-                .. causes.Select(cause => $" ---> {Describe(cause, redactor)}{Environment.NewLine}   --- End of inner exception stack trace ---"),
-                new StackTrace(exception, fNeedFileInfo: true).ToString().TrimEnd(),
-            ]);
+    private static IEnumerable<Exception> WithCauses(Exception exception) =>
+        CausesOf(exception).SelectMany(WithCauses).Prepend(exception);
+
+    private static string Describe(Exception exception, Redactor redactor) => string.Join(
+        Environment.NewLine,
+        [
+            $"{exception.GetType()}{CodesOf(exception)}: {redactor.MessageOf(exception)}",
+            .. CausesOf(exception).Select(cause => $" ---> {Describe(cause, redactor)}{Environment.NewLine}   --- End of inner exception stack trace ---"),
+            new StackTrace(exception, fNeedFileInfo: true).ToString().TrimEnd(),
+        ]);
+
+    private static string CodesOf(Exception exception)
+    {
+        var codes = string.Join(", ", FaultCodes.Of(exception).Select(code => $"{code.Key}={code.Value}"));
+        return codes.Length == 0 ? "" : $" ({codes})";
     }
 
     private IEnumerable<KeyValuePair<string, object?>> Attributes() =>

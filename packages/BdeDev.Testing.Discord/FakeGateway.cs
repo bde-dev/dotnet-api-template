@@ -87,7 +87,7 @@ internal sealed class FakeGateway : IWebSocketConnectionProvider
     {
         if (Unreachable)
         {
-            throw new WebSocketException("The fake gateway is unreachable.");
+            throw new WebSocketException(WebSocketError.Faulted, "The fake gateway is unreachable.");
         }
 
         Interlocked.Increment(ref _connections);

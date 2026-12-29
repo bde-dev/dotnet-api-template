@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
 using System.Text.RegularExpressions;
@@ -7,7 +6,7 @@ using OpenTelemetry;
 
 namespace BdeDev.Discord.Interactions;
 
-internal sealed partial class DiscordRequestHandler(IRestRequestHandler transport, Redactor redactor, ConcurrentDictionary<ulong, OpenInteraction> openInteractions) : IRestRequestHandler
+internal sealed partial class DiscordRequestHandler(IRestRequestHandler transport, Redactor redactor, OpenInteractions openInteractions) : IRestRequestHandler
 {
     private const int MatchTimeoutMilliseconds = 1000;
 
@@ -38,7 +37,7 @@ internal sealed partial class DiscordRequestHandler(IRestRequestHandler transpor
         {
             MarkFailed(span, status.ToString(CultureInfo.InvariantCulture));
         }
-        else if (InteractionAnsweredAt(address) is { } interactionId && openInteractions.TryGetValue(interactionId, out var answered))
+        else if (InteractionAnsweredAt(address) is { } interactionId && openInteractions.TryGet(interactionId, out var answered))
         {
             answered.Acknowledge();
         }

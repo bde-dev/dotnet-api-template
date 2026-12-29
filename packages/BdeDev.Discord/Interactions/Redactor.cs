@@ -30,7 +30,22 @@ internal sealed partial class Redactor
             InteractionTokenInAddress().Replace(text, $"/${{resource}}/${{id}}/{Placeholder}"),
             (redacted, token) => redacted.Replace(token, Placeholder, StringComparison.Ordinal));
 
-    public string MessageOf(Exception exception) => _allowed.Includes(exception) ? RedactTokens(exception.Message) : LeftOut;
+    public string MessageOf(Exception exception)
+    {
+        if (!_allowed.Includes(exception))
+        {
+            return LeftOut;
+        }
+
+        try
+        {
+            return RedactTokens(exception.Message);
+        }
+        catch (Exception)
+        {
+            return LeftOut;
+        }
+    }
 
     [GeneratedRegex("""/(?<resource>interactions|webhooks)/(?<id>[0-9]+)/[^/?#\s'"]+""", RegexOptions.ExplicitCapture, MatchTimeoutMilliseconds)]
     private static partial Regex InteractionTokenInAddress();

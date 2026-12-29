@@ -27,6 +27,8 @@ internal sealed class GatewayConnection
 
     public bool IsIdle => _client.Status is WebSocketStatus.Disconnected;
 
+    public int? CloseStatus => _connections.CloseStatus;
+
     private ValueTask SessionAcceptedAsync()
     {
         _connections.SessionAccepted();

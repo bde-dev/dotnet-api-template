@@ -137,6 +137,20 @@ public sealed class RegistrationTests
         ErrorLines.AssertNoneCarry(FakeDiscord.BotToken, host.Telemetry.Logs);
     }
 
+    [Fact]
+    public async Task ARefusedRegistrationKeepsDiscordsCodesAndLeavesItsTextOut()
+    {
+        using var discord = Refusing(HttpStatusCode.Forbidden);
+        await using var host = await StartConnectedAsync(discord, registration: null);
+        await host.StopAndFlushAsync();
+
+        var error = Assert.Single(ErrorLines.OfTheBot(host.Telemetry));
+        Assert.Equal("NetCord.Rest.RestException", error.Attributes["exception.type"]);
+        Assert.Equal("403", error.Attributes["http.response.status_code"]);
+        Assert.Equal("50001", error.Attributes["discord.error.code"]);
+        Assert.DoesNotContain(TelemetryText.Of(host), text => text.Contains("Missing Access", StringComparison.Ordinal));
+    }
+
     private static async Task<bool> BecomesReadyAsync(DiscordHost host)
     {
         var giveUpAt = DateTime.UtcNow + FakeDiscord.Patience;

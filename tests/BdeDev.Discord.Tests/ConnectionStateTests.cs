@@ -94,6 +94,22 @@ public sealed class ConnectionStateTests
     }
 
     [Fact]
+    public async Task AFailedFirstConnectionIsLoggedByItsTypeAndCodesWithoutItsMessage()
+    {
+        using var discord = new FakeDiscord { GatewayUnreachable = true };
+        await using var host = await DiscordHost.StartAsync(discord, _ => { });
+        Assert.True(await OtlpReceiver.WaitForAsync(() => Warnings(host).Any(), FakeDiscord.Patience));
+
+        var line = Warnings(host).First();
+
+        Assert.StartsWith("The first connection to the Discord gateway failed", line.Body, StringComparison.Ordinal);
+        Assert.Equal("System.Net.WebSockets.WebSocketException", line.Attributes["exception.type"]);
+        Assert.Equal("Faulted", line.Attributes["websocket.error"]);
+        Assert.Equal("none", line.Attributes["CloseCode"]);
+        Assert.DoesNotContain(TelemetryText.Of(host), text => text.Contains("The fake gateway is unreachable.", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task ASessionDiscordEndsForGoodIsOneErrorAndStaysDisconnected()
     {
         const int disallowedIntents = 4014;

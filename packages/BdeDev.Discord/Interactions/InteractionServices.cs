@@ -1,7 +1,7 @@
-using System.Collections.Concurrent;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using NetCord;
 using NetCord.Gateway;
 using NetCord.Hosting.Gateway;
@@ -20,7 +20,8 @@ internal static class InteractionServices
     {
         services.AddSingleton(allowedMessages);
         services.TryAddSingleton(TimeProvider.System);
-        services.AddSingleton<ConcurrentDictionary<ulong, OpenInteraction>>();
+        services.AddSingleton(provider => new Redactor(provider.GetRequiredService<IOptions<GatewayClientOptions>>().Value.Token, allowedMessages));
+        services.AddSingleton<OpenInteractions>();
         services.AddSingleton<InteractionTracing>();
         services.AddSingleton<ILogger<GatewayClient>, RedactingGatewayLogger>();
         services.ConfigureOpenTelemetryTracerProvider(tracing => tracing.AddSource(InteractionTracing.SourceName));
@@ -50,7 +51,7 @@ internal static class InteractionServices
             RequestHandler = new DiscordRequestHandler(
                 configured?.RequestHandler ?? new RestRequestHandler(),
                 redactor,
-                services.GetRequiredService<ConcurrentDictionary<ulong, OpenInteraction>>()),
+                services.GetRequiredService<OpenInteractions>()),
             Logger = new RedactingRestLogger(services.GetRequiredService<ILogger<RestClient>>(), redactor),
         };
     }

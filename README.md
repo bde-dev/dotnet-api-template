@@ -570,7 +570,11 @@ an error naming the key.
 `Discord:Registration` says where a starting bot registers its commands: in the one guild
 `Discord:GuildId` names, in the application's global list, which registering replaces whole, or
 nowhere. The default is one guild because an application's global commands are shared by every
-guild it is installed in.
+guild it is installed in. A value that cannot be read stops the host too, with an error that names the
+key and never prints the value, in case it is a token under the wrong key.
+
+Call `AddDiscordBot` once and declare every module in it; a second call is refused. Interaction handlers an
+app adds to NetCord itself, for a context type of its own, are outside the package.
 
 NetCord's own settings (`ConfigureDiscordGateway`, `ConfigureApplicationCommands`,
 `ConfigureComponentInteractions`) can be set before or after `AddDiscordBot`. The package applies its
@@ -607,10 +611,16 @@ builder.AddDiscordBot(bot => bot
   their causes. Allow the causes' types instead.
 - The bot's token and the interaction's token are removed from an allowed message.
 
-The same rule holds for an exception NetCord logs, whether a request to Discord failed, the connection
-dropped or an event handler the app added to the gateway client itself threw. A line the app logs and
-the address of a call a handler makes to another service are the app's own, and are recorded as it
-wrote them.
+The same rule holds for every exception `AddDiscordBot` or NetCord's clients log: a request to Discord
+that failed, a refused command registration, a connection that failed or dropped, an event handler the
+app added to the gateway client itself. The codes that say what went wrong stay, as fields and in the
+line: the HTTP status, Discord's error code, the socket's error and the gateway's close code. A line the
+app logs and the address of a call a handler makes to another service are the app's own, and are
+recorded as it wrote them.
+
+When the host stops, the bot closes its connection first, so it takes nothing new, and then waits for the
+handlers still running, so each person gets an answer and each trace is exported. The wait ends with the
+host's shutdown timeout, and a warning counts the handlers left behind.
 
 ### Testing a Discord bot
 

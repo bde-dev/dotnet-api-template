@@ -24,6 +24,8 @@ internal sealed partial class HeartbeatWatch : IWebSocketConnectionProvider, ILa
 
     public bool AwaitsASession => _awaitsASession;
 
+    public int? CloseStatus => Volatile.Read(ref _current)?.CloseStatus;
+
     public TimeSpan Elapsed
     {
         get

@@ -9,6 +9,7 @@ namespace BdeDev.Testing.Discord;
 internal sealed class FakeDiscordApi : IDisposable
 {
     private const string VersionPrefix = "/api/v10";
+    private const int MissingAccess = 50001;
 
     private readonly HttpListener _listener = new();
     private readonly Lock _gate = new();
@@ -105,8 +106,8 @@ internal sealed class FakeDiscordApi : IDisposable
         return path.StartsWith(VersionPrefix, StringComparison.Ordinal) ? path[VersionPrefix.Length..] : path;
     }
 
-    private static Answer Refused(HttpStatusCode status, string message) =>
-        new(status, new JsonObject { ["message"] = message, ["code"] = 0 }.ToJsonString());
+    private static Answer Refused(HttpStatusCode status, string message, int code = 0) =>
+        new(status, new JsonObject { ["message"] = message, ["code"] = code }.ToJsonString());
 
     private async Task AcceptAsync()
     {
@@ -207,7 +208,7 @@ internal sealed class FakeDiscordApi : IDisposable
     {
         if (IsRegistration(request) && RefusalOf(request) is { } refusal)
         {
-            return Refused(refusal, "Missing Access");
+            return Refused(refusal, "Missing Access", MissingAccess);
         }
 
         lock (_gate)

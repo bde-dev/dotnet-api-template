@@ -14,6 +14,8 @@ internal sealed partial class GatewayLifecycle(
     CommandRegistrar registrar,
     IHostApplicationLifetime lifetime,
     IOptions<GatewayClientOptions> options,
+    OpenInteractions openInteractions,
+    Redactor redactor,
     ILogger<GatewayLifecycle> logger) : BackgroundService
 {
     private const int AuthenticationFailed = 4004;
@@ -51,7 +53,34 @@ internal sealed partial class GatewayLifecycle(
     {
         lock (_gate)
         {
-            return _closed ??= connection.IsIdle ? Task.CompletedTask : client.CloseAsync(cancellationToken: cancellationToken).AsTask();
+            return _closed ??= CloseAndFinishAsync(cancellationToken);
+        }
+    }
+
+    private async Task CloseAndFinishAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            if (!connection.IsIdle)
+            {
+                await client.CloseAsync(cancellationToken: cancellationToken);
+            }
+        }
+        finally
+        {
+            await FinishOpenInteractionsAsync(cancellationToken);
+        }
+    }
+
+    private async Task FinishOpenInteractionsAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await openInteractions.NoneLeftAsync().WaitAsync(cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            LogInteractionsLeft(logger, openInteractions.Count);
         }
     }
 
@@ -80,7 +109,12 @@ internal sealed partial class GatewayLifecycle(
             }
             catch (Exception exception) when (!stoppingToken.IsCancellationRequested)
             {
-                LogConnectFailed(logger, exception);
+                new FailureAccount(exception, redactor).WriteTo(
+                    logger,
+                    LogLevel.Warning,
+                    "The first connection to the Discord gateway failed with close code {CloseCode}",
+                    $"The first connection to the Discord gateway failed with close code {CloseCode(connection.CloseStatus)}",
+                    new KeyValuePair<string, object?>("CloseCode", CloseCode(connection.CloseStatus)));
                 if (!connection.IsIdle)
                 {
                     return;
@@ -88,6 +122,8 @@ internal sealed partial class GatewayLifecycle(
             }
         }
     }
+
+    private static string CloseCode(int? status) => status?.ToString(CultureInfo.InvariantCulture) ?? "none";
 
     private ValueTask ReportASessionDiscordEndedAsync(DisconnectEventArgs disconnect)
     {
@@ -104,7 +140,7 @@ internal sealed partial class GatewayLifecycle(
         }
         else
         {
-            LogSessionEnded(logger, closeCode?.ToString(CultureInfo.InvariantCulture) ?? "none");
+            LogSessionEnded(logger, CloseCode(closeCode));
         }
 
         return ValueTask.CompletedTask;
@@ -116,6 +152,6 @@ internal sealed partial class GatewayLifecycle(
     [LoggerMessage(LogLevel.Error, "Discord ended the gateway session with close code {CloseCode}, which a reconnect cannot fix. The bot stays offline until it is corrected and restarted")]
     private static partial void LogSessionEnded(ILogger logger, string closeCode);
 
-    [LoggerMessage(LogLevel.Warning, "The first connection to the Discord gateway failed")]
-    private static partial void LogConnectFailed(ILogger logger, Exception exception);
+    [LoggerMessage(LogLevel.Warning, "The host stopped waiting with {Count} interactions still running; the people who started them get no answer")]
+    private static partial void LogInteractionsLeft(ILogger logger, int count);
 }
