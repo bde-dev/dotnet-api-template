@@ -392,6 +392,13 @@ expect "cut on the stable tag's own commit exits 1 when its packages are all on 
 feed 0.1.0 0.1.1-rc.1
 expect "a stable tag that published nothing fails red" 1 "v0.1.1 on $stable_sha published none of its 2 packages" \
   "$stable_repo/scripts/auto-release.sh" cut
+after_unpublished="$(commit_in "$stable_repo" packages/BdeDev.Opinion/opinion.txt)"
+pull_for "$after_unpublished" 16 renovate/thing bot@renovateapp.com
+tags_before="$(remote_tags "$stable_repo")"
+expect "a later Renovate merge is not released on top of a stable tag that published nothing" 1 "v0.1.1 on $stable_sha published none of its 2 packages" \
+  "$stable_repo/scripts/auto-release.sh" cut
+same "and no tag is pushed" "$(remote_tags "$stable_repo")" "$tags_before"
+git -C "$stable_repo" checkout --quiet "$stable_sha"
 feed 0.1.0 0.1.1-rc.1 0.1.1
 announced v0.1.0 v0.1.1-rc.1 v0.1.1
 expect "a finished stable release on the judged commit leaves nothing to cut" 0 "nothing a consumer receives changed since v0.1.1" \
@@ -1283,6 +1290,51 @@ same "text check: scripts/NuspecRead.proj, which publish runs, names no SDK, imp
 for script in packed-digests template-combinations shards take-pack; do
   text_check "a change to scripts/$script.sh alone starts no automatic release, in the script and in the workflow" \
     test "$(cat "$source_root/scripts/auto-release.sh" "$workflow/auto-release.yml" | grep -cE "^ +(- \")?scripts/$script\.sh\"?$")" = 2
+done
+
+echo "--- the checks of a stamp's image, its pins and the .NET major"
+image_stamp="$work/image-stamp"
+mkdir -p "$image_stamp/src/Probe.Api"
+echo '<Solution />' > "$image_stamp/Probe.slnx"
+probe_dockerfile="$image_stamp/src/Probe.Api/Dockerfile"
+sed 's/WebApiTemplate/Probe/g' "$source_root/templates/WebApi/src/WebApiTemplate.Api/Dockerfile" > "$work/Dockerfile.good"
+image_check() { expect "$1" "$2" "$3" bash "$source_root/scripts/check-stamped-image.sh" "$image_stamp"; }
+cp "$work/Dockerfile.good" "$probe_dockerfile"
+image_check "the template's own Dockerfile passes the image check" 0 "check-stamped-image: OK"
+{ cat "$work/Dockerfile.good"; echo 'from docker.io/library/alpine:3 as extra'; } > "$probe_dockerfile"
+image_check "a foreign base image named by a lower-case from is refused" 1 "FROM docker.io/library/alpine:3 is neither a stock Microsoft .NET image nor an earlier stage"
+{ cat "$work/Dockerfile.good"; echo 'copy src/Probe.Api/Probe.Api.csproj .'; } > "$probe_dockerfile"
+image_check "a project file copied by a lower-case copy is refused" 1 "names a project file by hand"
+
+major_repo="$work/major"
+mkdir -p "$major_repo/scripts"
+cp "$source_root/scripts/check-dotnet-major.sh" "$major_repo/scripts/"
+printf '[tools]\ndotnet = "11"\n' > "$major_repo/mise.toml"
+echo '{"packageRules": [{"matchCurrentVersion": "/^11\\./", "matchUpdateTypes": ["major"], "enabled": false}]}' > "$major_repo/renovate.json"
+git init --quiet --initial-branch=main "$major_repo"
+image_digest="sha256:$(printf 'a%.0s' {1..64})"
+major_check() {
+  echo "FROM mcr.microsoft.com/dotnet/$4" > "$major_repo/Dockerfile"
+  git -C "$major_repo" add -A
+  expect "$1" "$2" "$3" bash "$major_repo/scripts/check-dotnet-major.sh"
+}
+major_check "an image tag on the .NET major passes" 0 "check-dotnet-major: OK 11" "sdk:11.0"
+major_check "and so does that tag pinned to a digest" 0 "check-dotnet-major: OK 11" "sdk:11.0@$image_digest"
+major_check "a tag of another major pinned to a digest is refused" 1 "expected a 11.x tag" "sdk:10.0@$image_digest"
+major_check "an image named by its digest alone is refused, since nothing says which major it is" 1 "names no tag" "sdk@$image_digest"
+
+pin_stamp="$work/pin-stamp"
+mkdir -p "$pin_stamp/scripts" "$pin_stamp/.config"
+cp "$source_root/templates/WebApi/scripts/check-pins.sh" "$pin_stamp/scripts/"
+printf '<Project Sdk="Microsoft.NET.Sdk">\n  <PropertyGroup>\n    <TargetFramework>net11.0</TargetFramework>\n  </PropertyGroup>\n</Project>\n' > "$pin_stamp/Probe.csproj"
+stamp_pins() {
+  printf '<Project>\n  <PropertyGroup>\n    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>\n  </PropertyGroup>\n  <ItemGroup%s>\n    <PackageVersion Include="%s" Version="1.0.0" />\n  </ItemGroup>\n</Project>\n' "$1" "$2" > "$pin_stamp/Directory.Packages.props"
+}
+stamp_pins "" BdeDev.Opinion
+expect "a stamp that pins only BdeDev.* passes its own pin check" 0 "check-pins: OK, 1 projects" bash "$pin_stamp/scripts/check-pins.sh"
+for configuration in Debug Release; do
+  stamp_pins " Condition=\"'\$(Configuration)' == '$configuration'\"" Acme.Library
+  expect "a third-party pin that only a $configuration build reads is refused" 1 "pins Acme.Library 1.0.0" bash "$pin_stamp/scripts/check-pins.sh"
 done
 
 echo "--- the actions this repository runs"
