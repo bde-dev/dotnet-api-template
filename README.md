@@ -342,7 +342,9 @@ changed, stamp the new version beside your project with the same name and symbol
   template and the sample, from one pack: `BdeDev.Observability.Tests` boots real hosts
   through `ConfigureObservability` against an in-process OTLP receiver, a listener that never
   answers and a Testcontainers OpenTelemetry Collector (pinned image, read back through its
-  file exporter); `BdeDev.Ownership.Tests` proves ownership against a real Postgres;
+  file exporter); `BdeDev.Api.Tests` holds the HTTP floor over a real Kestrel, with sockets bound
+  to other loopback addresses as proxies and strangers, and runs the in-place template with every
+  symbol behind it; `BdeDev.Ownership.Tests` proves ownership against a real Postgres;
   `BdeDev.Build.Analyzers.Tests` proves each house rule both ways, in memory and through real
   builds.
 - `tests/BdeDev.Templates.Tests` proves the template pack in `artifacts/`, shared out
