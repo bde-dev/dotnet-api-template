@@ -15,7 +15,7 @@ problem() { echo "FAIL $*" >&2; fail=1; }
 
 [[ -f "$dockerfile" ]] || { echo "FAIL the stamp carries no $dockerfile" >&2; exit 1; }
 
-if grep -nE '^COPY .*\.csproj' "$dockerfile"; then
+if grep -niE '^[[:space:]]*COPY[[:space:]].*\.csproj' "$dockerfile"; then
   problem "the Dockerfile names a project file by hand above"
 fi
 if grep -nE '^[[:space:]]*#[[:space:]]*(if|else|elif|elseif|endif)\b' "$dockerfile"; then
@@ -28,7 +28,7 @@ if grep -nE -- "--mount=[^[:space:]]*type=[\"']?cache\b" "$dockerfile"; then
   problem "the Dockerfile mounts a BuildKit cache above; packages restore into the image's own layers"
 fi
 
-whole_copy="$(grep -nE '^COPY \. \.[[:space:]]*$' "$dockerfile" | head -1 | cut -d: -f1 || true)"
+whole_copy="$(grep -niE '^[[:space:]]*COPY[[:space:]]+\.[[:space:]]+\.[[:space:]]*$' "$dockerfile" | head -1 | cut -d: -f1 || true)"
 api_restore="$(grep -nF "dotnet restore \"src/$name.Api/$name.Api.csproj\"" "$dockerfile" | head -1 | cut -d: -f1 || true)"
 if [[ -z "$whole_copy" ]]; then
   problem "the Dockerfile never copies the build context whole (COPY . .)"
@@ -44,7 +44,7 @@ mounted="$(awk '/--mount=type=secret/ { inside = 1 } inside { print; if ($0 !~ /
 grep -q 'dotnet restore' <<<"$mounted" || problem "the secret mount is not on the dotnet restore step"
 
 stages=""
-froms="$(grep -E '^FROM ' "$dockerfile")" || [[ $? -eq 1 ]] || { echo "FAIL $dockerfile cannot be read" >&2; exit 1; }
+froms="$(grep -iE '^[[:space:]]*FROM[[:space:]]' "$dockerfile")" || [[ $? -eq 1 ]] || { echo "FAIL $dockerfile cannot be read" >&2; exit 1; }
 [[ -n "$froms" ]] || problem "the Dockerfile has no FROM line"
 while read -r _ image _ stage; do
   [[ -n "${image:-}" ]] || continue
