@@ -18,7 +18,7 @@ dotnet run --project src/Todo.Api
 
 These need the .NET 11 SDK and Docker with Compose; the tests start their own containers, so Docker must be running for them too. Compose publishes every port on `127.0.0.1` only.
 
-The API runs on the host because its image does not build here: Docker sees this folder alone, and the `BdeDev.*` packages and the version file are outside it. So `docker compose up` with no service named fails.
+The image takes the `BdeDev.*` packages and the version file from the repository, which `compose.yaml` passes as a second build context, so `docker compose up` starts the API too once the packages are packed. The commands above run the API on the host instead.
 
 `compose.yaml` refuses to start anything until `AUTH_AUTHORITY` (the URL of an OpenID Connect issuer) and `AUTH_AUDIENCE` (the audience it puts in tokens for this API) are set, and the run on the host reads the same two from `Authentication__Schemes__Bearer__Authority` and `Authentication__Schemes__Bearer__ValidAudience`. The API starts without reaching the issuer and fetches its keys on the first request that carries a token.
 
