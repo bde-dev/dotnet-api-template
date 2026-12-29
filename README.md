@@ -355,6 +355,11 @@ changed, stamp the new version beside your project with the same name and symbol
   builds.
 - `tests/BdeDev.Templates.Tests` proves the template pack in `artifacts/`, shared out
   between workers in `build.yml`; see [Testing the template](#testing-the-template).
+- `tests/zap/scan.sh` stamps the default service from this checkout, runs it as Production over
+  HTTPS and attacks it with OWASP ZAP, which reads the OpenAPI document the stamp's build wrote,
+  since a Production service serves none. The request rate is lifted for the scan, or every attack
+  would meet a 429. It fails on any alert whose rule is not in `tests/zap/rules.tsv`, where each
+  rule carries its reason, and when an operation was never reached. `zap.yml` runs it weekly.
 - `samples/Todo/` is the reference consumer: a stamped project grown into a real slice,
   restored from `artifacts/` at the version of the last pack. Its pins read `$(BdeDevVersion)`
   like the template's, and its `Directory.Build.targets` supplies the property, so it is not
