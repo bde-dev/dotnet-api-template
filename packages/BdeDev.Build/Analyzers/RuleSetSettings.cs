@@ -21,7 +21,7 @@ internal static class RuleSetSettings
     private static readonly string[] _mustBeTrue = ["TreatWarningsAsErrors", "CodeAnalysisTreatWarningsAsErrors", "EnforceCodeStyleInBuild"];
     private static readonly char[] _separators = [';', ',', ' ', '\t', '\r', '\n'];
 
-    internal static IReadOnlyList<SettingFinding> FindInProjectFile(string text, string? latestAnalysisLevel)
+    internal static IReadOnlyList<SettingFinding> FindInProjectFile(string text, Func<string, string> evaluated, string? latestAnalysisLevel)
     {
         XDocument document;
         try
@@ -33,13 +33,20 @@ internal static class RuleSetSettings
             return [];
         }
 
+        string ModeBeside(string level)
+        {
+            var mode = "AnalysisMode" + level.Substring("AnalysisLevel".Length);
+            var written = document.Descendants().Where(element => Is(element.Name.LocalName, mode)).Select(element => element.Value).ToList();
+            return written.Count > 0 ? written.OrderBy(ModeRank).First() : evaluated(mode);
+        }
+
         var findings = new List<SettingFinding>();
         foreach (var element in document.Descendants())
         {
             var property = element.Name.LocalName;
             var value = element.Value.Trim();
             var descriptor = DescriptorFor(property);
-            if (descriptor is not null && LowersInFile(property, value, latestAnalysisLevel))
+            if (descriptor is not null && LowersInFile(property, value, ModeBeside, latestAnalysisLevel))
             {
                 findings.Add(new SettingFinding(descriptor, property, value, ((IXmlLineInfo)element).LineNumber - 1));
             }
@@ -96,14 +103,14 @@ internal static class RuleSetSettings
         return LevelMeets(prefix, latestAnalysisLevel) && ModeRank(mode) >= RecommendedRank;
     }
 
-    private static bool LowersInFile(string property, string value, string? latestAnalysisLevel) => property switch
+    private static bool LowersInFile(string property, string value, Func<string, string> modeBeside, string? latestAnalysisLevel) => property switch
     {
         _ when _mustBeTrue.Contains(property, StringComparer.OrdinalIgnoreCase) || Is(property, "EnableNETAnalyzers") => !IsTrue(value),
         _ when Is(property, "WarningsNotAsErrors") =>
             value.Split(_separators, StringSplitOptions.RemoveEmptyEntries).Any(code => !Is(code, InheritedWarningsNotAsErrors)),
         _ when Is(property, "Nullable") => !Is(value, "enable"),
         _ when property.StartsWith("AnalysisMode", StringComparison.OrdinalIgnoreCase) => ModeRank(value) < RecommendedRank,
-        _ => !Meets(value, "", latestAnalysisLevel),
+        _ => !Meets(value, modeBeside(property), latestAnalysisLevel),
     };
 
     private static DiagnosticDescriptor? DescriptorFor(string property) => property switch
