@@ -56,7 +56,9 @@ if [[ "$pack" == *-* ]]; then
     Organization) scope="orgs/${GITHUB_REPOSITORY%%/*}" ;;
     *) fail "the owner of $GITHUB_REPOSITORY is a '$owner_type', neither a user nor an organization" ;;
   esac
-  established=""
+  behind=""
+  unreleased=""
+  newest_already=""
   while IFS= read -r id; do
     [[ -n "$id" ]] || continue
     versions=""
@@ -73,16 +75,22 @@ if [[ "$pack" == *-* ]]; then
       echo "canary-renovate-report: the package API does not list $id yet; attempt $attempt of $lookup_attempts" >&2
       sleep "$lookup_wait"
     done
-    if grep -qxE '[^-]+' <<<"$versions"; then
-      established+="$id"$'\n'
+    newest="$(grep -xE '[^-]+' <<<"$versions" | sort -V | tail -n 1 || true)"
+    current="$(jq -r --arg id "$id" 'first(.[] | select(.depName == $id) | .currentVersion)' <<<"$pinned")" ||
+      fail "could not read the version Renovate resolves $id to in $report"
+    if [[ -z "$newest" ]]; then
+      unreleased+="$id"$'\n'
+    elif [[ "$newest" == "$current" ]]; then
+      newest_already+="$id"$'\n'
+    else
+      behind+="$id"$'\n'
     fi
   done <<<"$expected"
   grouped="$(jq -r --arg group "$group" '.[] | select(any((.updates // [])[]; .branchName == $group)) | .depName' <<<"$pinned")" ||
     fail "could not read the updates in $report"
-  short="$(absent_from "$established" "$grouped")"
-  [[ -z "$short" ]] || fail "Renovate proposed no update on $group in $central for these pins, which have a release on the feed: $(paste -sd' ' - <<<"$short")"
-  first="$(absent_from "$expected" "$established")"
-  echo "canary-renovate-report: all $count BdeDev.* pins of $central looked up, $(sed '/^$/d' <<<"$established" | wc -l) with a release moved on $group, $(sed '/^$/d' <<<"$first" | wc -l) first released by this candidate, and none offered a prerelease"
+  short="$(absent_from "$behind" "$grouped")"
+  [[ -z "$short" ]] || fail "Renovate proposed no update on $group in $central for these pins, which have a newer release on the feed: $(paste -sd' ' - <<<"$short")"
+  echo "canary-renovate-report: all $count BdeDev.* pins of $central looked up, $(sed '/^$/d' <<<"$behind" | wc -l) with a release moved on $group, $(sed '/^$/d' <<<"$unreleased" | wc -l) first released by this candidate, $(sed '/^$/d' <<<"$newest_already" | wc -l) already at the newest release, and none offered a prerelease"
 else
   moved="$(jq -r --arg pack "$pack" --arg group "$group" '.[] | select(any((.updates // [])[]; .newVersion == $pack and .branchName == $group)) | .depName' <<<"$pinned")" ||
     fail "could not read the updates in $report"

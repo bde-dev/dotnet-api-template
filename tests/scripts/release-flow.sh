@@ -1330,15 +1330,15 @@ central() {
   jq -cn --argjson deps "$1" '[{packageFile: "Directory.Packages.props", deps: $deps}]'
 }
 dep() {
-  jq -cn --arg name "$1" --arg new "$2" --arg skip "${3:-}" '{depName: $name, currentValue: "0.0.1", currentVersion: "0.1.0", skipReason: (if $skip == "" then null else $skip end), warnings: [], updates: (if $new == "" then [] else [{newVersion: $new, branchName: "renovate/bdedev-opinions"}] end)}'
+  jq -cn --arg name "$1" --arg new "$2" --arg skip "${3:-}" --arg current "${4:-0.0.9}" '{depName: $name, currentValue: "0.0.1", currentVersion: $current, skipReason: (if $skip == "" then null else $skip end), warnings: [], updates: (if $new == "" then [] else [{newVersion: $new, branchName: "renovate/bdedev-opinions"}] end)}'
 }
 report_check() {
   expect "$1" "$2" "$3" bash "$source_root/scripts/canary-renovate-report.sh" "$work/report.json" "$4" "$work/stamp"
 }
 clear_fixtures
 fixture "repos/$repo_slug" <<<'{"owner": {"type": "User"}}'
-feed_versions BdeDev.Api 0.1.0 0.1.1-rc.1
-feed_versions BdeDev.Build 0.1.0 0.1.1-rc.1
+feed_versions BdeDev.Api 0.0.9 0.1.0 0.1.1-rc.1
+feed_versions BdeDev.Build 0.0.9 0.1.0 0.1.1-rc.1
 renovate_report "$(central "[$(dep BdeDev.Api 0.1.1),$(dep BdeDev.Build 0.1.1),$(dep Other 2.0.0-beta.1)]")"
 report_check "the report check passes when both pins move to 0.1.1, ignoring a prerelease offered to a non-BdeDev package" 0 "all 2 BdeDev.* pins of Directory.Packages.props move to 0.1.1" 0.1.1
 renovate_report "$(central "[$(dep BdeDev.Api 0a1a1),$(dep BdeDev.Build 0a1a1)]")"
@@ -1352,7 +1352,7 @@ report_check "the report check exits 1 when the central entry lists only BdeDev.
 renovate_report "$(jq -cn --argjson central "$(central "[$(dep BdeDev.Api 0.1.0),$(dep BdeDev.Build "" internal-package)]")" --argjson other "[{\"packageFile\": \"src/Probe.Api/Probe.Api.csproj\", \"deps\": [$(dep BdeDev.Build 0.1.0)]}]" '$central + $other')"
 report_check "the report check exits 1 when the central entry skipped BdeDev.Build though a project file's entry resolved it" 1 "for these pins it holds: BdeDev.Build" 0.1.1-rc.1
 renovate_report "$(central "[$(dep BdeDev.Api 0.1.0),$(dep BdeDev.Build "")]")"
-report_check "the report check exits 1 when BdeDev.Build, released on the feed, has no grouped update" 1 "proposed no update on renovate/bdedev-opinions in Directory.Packages.props for these pins, which have a release on the feed: BdeDev.Build" 0.1.1-rc.1
+report_check "the report check exits 1 when BdeDev.Build, released on the feed, has no grouped update" 1 "proposed no update on renovate/bdedev-opinions in Directory.Packages.props for these pins, which have a newer release on the feed: BdeDev.Build" 0.1.1-rc.1
 renovate_report "$(central "[$(dep BdeDev.Api 0.1.1-rc.1),$(dep BdeDev.Build 0.1.0)]")"
 report_check "the report check exits 1 when BdeDev.Api is offered 0.1.1-rc.1" 1 "proposed a prerelease" 0.1.1-rc.1
 renovate_report "$(central "[$(dep BdeDev.Api 0.1.0),$(dep BdeDev.Build 0.1.0)]")"
@@ -1361,10 +1361,19 @@ feed_versions BdeDev.Build 0.1.1-rc.1
 renovate_report "$(central "[$(dep BdeDev.Api 0.1.0),$(dep BdeDev.Build "")]")"
 report_check "the report check passes a candidate that first releases BdeDev.Build, whose only feed version is 0.1.1-rc.1, with no update for it" 0 "1 with a release moved on renovate/bdedev-opinions, 1 first released by this candidate" 0.1.1-rc.1
 renovate_report "$(central "[$(dep BdeDev.Api ""),$(dep BdeDev.Build "")]")"
-report_check "with one new package, the established BdeDev.Api still needs its grouped update" 1 "which have a release on the feed: BdeDev.Api" 0.1.1-rc.1
+report_check "with one new package, the established BdeDev.Api still needs its grouped update" 1 "which have a newer release on the feed: BdeDev.Api" 0.1.1-rc.1
 renovate_report "$(central "[$(dep BdeDev.Api 0.1.1),$(dep BdeDev.Build 0.1.0)]")"
 report_check "the release canary still needs every pin, the new one included, at exactly 0.1.1" 1 "did not propose 0.1.1 on renovate/bdedev-opinions in Directory.Packages.props for: BdeDev.Build" 0.1.1
+feed_versions BdeDev.Api 0.1.0 0.1.1-rc.1
 feed_versions BdeDev.Build 0.1.0 0.1.1-rc.1
+renovate_report "$(central "[$(dep BdeDev.Api "" "" 0.1.0),$(dep BdeDev.Build "" "" 0.1.0)]")"
+report_check "the report check passes a candidate when the feed's one release is what Renovate already resolves both pins to" 0 "0 with a release moved on renovate/bdedev-opinions, 0 first released by this candidate, 2 already at the newest release" 0.1.1-rc.1
+report_check "the release that follows it still needs both pins to move" 1 "did not propose 0.1.1" 0.1.1
+feed_versions BdeDev.Api 0.1.0 0.1.10 0.1.9 0.1.11-rc.1
+renovate_report "$(central "[$(dep BdeDev.Api "" "" 0.1.9),$(dep BdeDev.Build "" "" 0.1.0)]")"
+report_check "a pin resolved to 0.1.9 when the feed holds 0.1.10 still needs its grouped update" 1 "which have a newer release on the feed: BdeDev.Api" 0.1.11-rc.1
+feed_versions BdeDev.Api 0.0.9 0.1.0 0.1.1-rc.1
+feed_versions BdeDev.Build 0.0.9 0.1.0 0.1.1-rc.1
 renovate_report "$(central "[$(dep BdeDev.Api 0.1.0),$(dep BdeDev.Build 0.1.0)]")"
 build_versions="$(fixture_path "users/${repo_slug%%/*}/packages/nuget/BdeDev.Build/versions")"
 echo "gh: Not Found (HTTP 404)" > "$build_versions.fail-once"
