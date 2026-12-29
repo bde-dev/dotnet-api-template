@@ -5,14 +5,12 @@ EXPOSE 8080
 
 FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 ARG BUILD_CONFIGURATION=Release
-WORKDIR /src
+WORKDIR /repository/samples/Todo
+COPY --from=repository BdeDevVersion.props /repository/
+COPY --from=repository artifacts/*.nupkg artifacts/version.props /repository/artifacts/
 COPY . .
-# The Dockerfile of a stamp, where BdeDev.* restore from the GitHub Packages feed and the token rides a BuildKit secret, never a layer.
-# This sample's BdeDev.* restore from ../../artifacts, outside this build context, so its image does not build.
-RUN --mount=type=secret,id=github_token \
-    GITHUB_TOKEN="$(cat /run/secrets/github_token)" \
-    dotnet restore "src/Todo.Api/Todo.Api.csproj"
-WORKDIR "/src/src/Todo.Api"
+RUN dotnet restore "src/Todo.Api/Todo.Api.csproj"
+WORKDIR "/repository/samples/Todo/src/Todo.Api"
 
 FROM build AS publish
 ARG BUILD_CONFIGURATION=Release
