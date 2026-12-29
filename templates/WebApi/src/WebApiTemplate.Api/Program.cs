@@ -52,13 +52,11 @@ if (exitAfterMigrating)
 }
 
 #endif
-app.UseExceptionHandler();
-app.UseStatusCodePages();
+app.UseHttpFloor();
 app.MapApiReference();
 
 app.UseHttpsRedirection();
 #if jwt
-app.UseAuthentication();
 app.UseAuthorization();
 #endif
 app.UseRequestLogging();

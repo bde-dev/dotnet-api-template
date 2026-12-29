@@ -27,12 +27,10 @@ if (app.MigrateDatabase(args))
     return;
 }
 
-app.UseExceptionHandler();
-app.UseStatusCodePages();
+app.UseHttpFloor();
 app.MapApiReference();
 
 app.UseHttpsRedirection();
-app.UseAuthentication();
 app.UseAuthorization();
 app.UseRequestLogging();
 
