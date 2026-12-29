@@ -113,6 +113,8 @@ record() {
   else
     stray="$(only_in_first "$skipped_names" "$full_only")"
     [[ -z "$stray" ]] || fail "a default-layer run may skip only the cases marked full-layer-only, and it skipped these: $(paste -sd';' - <<<"$stray")"
+    stray="$(only_in_first "$full_only" "$skipped_names")"
+    [[ -z "$stray" ]] || fail "a default-layer run skips every case marked full-layer-only, and it ran these: $(paste -sd';' - <<<"$stray")"
   fi
   passed=$((total - skipped))
   hold_to_every_combination "$build_theory" "$results"

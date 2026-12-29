@@ -13,7 +13,8 @@ own build files.
 - `.editorconfig` is a root, so no editor settings above a stamp reach it.
 
 The tests also create `install/` (the custom template hive), `projects/` (the stamps under test)
-and `references/` (a fresh stamp of each, compared with the one under test after its case).
+and `references/` (stamps that are only compared, never restored: a fresh one of each stamp under
+test, and each pruned combination beside the one it stands for).
 Restores go to `bin/Sandbox/packages/`, whose `BdeDev.*` folders are deleted at the start of every
 run, because two commits at the same height above a release derive the same version.
 

@@ -23,12 +23,13 @@ if [[ -n "$version" ]]; then
 fi
 source_dir="$(mktemp -d)"
 trap 'rm -rf "$source_dir"' EXIT
+escaped_feed="$(sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g' -e 's/"/\&quot;/g' <<<"$feed")"
 cat > "$source_dir/nuget.config" <<XML
 <?xml version="1.0" encoding="utf-8"?>
 <configuration>
   <packageSources>
     <clear />
-    <add key="feed" value="$feed" />
+    <add key="feed" value="$escaped_feed" />
   </packageSources>
   <disabledPackageSources>
     <clear />
