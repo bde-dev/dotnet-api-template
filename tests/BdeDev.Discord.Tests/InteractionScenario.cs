@@ -21,11 +21,16 @@ public sealed record InteractionScenario(Func<Interaction, Task> Handle)
         Func<Interaction, Task> handle,
         string logLevel = "Information",
         Action<IServiceCollection>? services = null,
-        Action<IServiceCollection>? servicesBeforeTheBot = null) =>
+        Action<IServiceCollection>? servicesBeforeTheBot = null,
+        Action<DiscordBotModules>? alsoDeclare = null) =>
         DiscordHost.StartAsync(
             discord,
-            bot => bot.Commands<ScenarioCommand>().Buttons<ScenarioButton>().SelectMenus<ScenarioMenu>().Modals<ScenarioModal>()
-                .UserMenus<ScenarioUserMenu>().RoleMenus<ScenarioRoleMenu>().MentionableMenus<ScenarioMentionableMenu>().ChannelMenus<ScenarioChannelMenu>(),
+            bot =>
+            {
+                bot.Commands<ScenarioCommand>().Buttons<ScenarioButton>().SelectMenus<ScenarioMenu>().Modals<ScenarioModal>()
+                    .UserMenus<ScenarioUserMenu>().RoleMenus<ScenarioRoleMenu>().MentionableMenus<ScenarioMentionableMenu>().ChannelMenus<ScenarioChannelMenu>();
+                alsoDeclare?.Invoke(bot);
+            },
             new Dictionary<string, string?>(StringComparer.Ordinal) { ["LOG_LEVEL"] = logLevel },
             collection =>
             {

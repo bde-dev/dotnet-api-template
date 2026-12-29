@@ -11,7 +11,11 @@ public sealed class InteractionTokenTests
     public async Task NeitherTokenReachesASpanOrALogRecordAtAnyLevel(string logLevel)
     {
         using var discord = new FakeDiscord();
-        await using var host = await InteractionScenario.StartAsync(discord, DeferThenFailQuotingTheTokens, logLevel);
+        await using var host = await InteractionScenario.StartAsync(
+            discord,
+            DeferThenFailQuotingTheTokens,
+            logLevel,
+            alsoDeclare: bot => bot.AllowExceptionMessages<InvalidOperationException>());
 
         var sent = await InteractionScenario.SendAsync(discord, InteractionKind.SlashCommand);
         await InteractionScenario.FinishAsync(host, sent);
@@ -20,6 +24,8 @@ public sealed class InteractionTokenTests
         var signals = TelemetryText.Of(host);
         Assert.DoesNotContain(signals, signal => signal.Contains(sent.Token, StringComparison.Ordinal));
         Assert.DoesNotContain(signals, signal => signal.Contains(FakeDiscord.BotToken, StringComparison.Ordinal));
+        Assert.Contains($"POST https://discord.com/api/v10/webhooks/{FakeDiscord.ApplicationId}/REDACTED failed", signals, StringComparer.Ordinal);
+        Assert.Contains(signals, signal => signal.Contains("Bot REDACTED with REDACTED", StringComparison.Ordinal));
         Assert.Contains(signals, signal => signal.EndsWith($"/interactions/{sent.Id}/REDACTED/callback", StringComparison.Ordinal));
         Assert.Contains(signals, signal => signal.EndsWith($"/webhooks/{FakeDiscord.ApplicationId}/REDACTED", StringComparison.Ordinal));
     }

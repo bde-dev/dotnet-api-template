@@ -4,10 +4,12 @@ using NetCord.Services.ComponentInteractions;
 
 namespace BdeDev.Discord;
 
-/// <summary>The app's own command and component modules, declared once in <see cref="DiscordBotExtensions.AddDiscordBot"/>.</summary>
+/// <summary>The app's own command and component modules, and the exception types whose messages it lets into telemetry, declared once in <see cref="DiscordBotExtensions.AddDiscordBot"/>.</summary>
 public sealed class DiscordBotModules
 {
     private readonly List<Action<IServiceProvider>> _declarations = [];
+
+    internal AllowedExceptionMessages AllowedMessages { get; } = new();
 
     /// <summary>Declares the slash, user and message commands of <typeparamref name="TModule"/>.</summary>
     /// <typeparam name="TModule">A command module; its services arrive through its constructor.</typeparam>
@@ -52,6 +54,21 @@ public sealed class DiscordBotModules
     /// <typeparam name="TModule">A modal module; its services arrive through its constructor.</typeparam>
     public DiscordBotModules Modals<TModule>()
         where TModule : ComponentInteractionModule<ModalInteractionContext> => Components<ModalInteractionContext, TModule>();
+
+    /// <summary>
+    /// Records the message of a <typeparamref name="TException"/> in the traces and logs of a failed interaction, with the bot's
+    /// and the interaction's tokens removed. Without this call only the exception's type, stack trace and causes are recorded,
+    /// because a message can quote what a person typed. It covers this exact type, not the types derived from it, and an exception's
+    /// causes are each judged by their own type.
+    /// </summary>
+    /// <typeparam name="TException">A type whose messages never quote a person.</typeparam>
+    /// <exception cref="ArgumentException"><typeparamref name="TException"/> is an <see cref="AggregateException"/>, whose message repeats those of its causes.</exception>
+    public DiscordBotModules AllowExceptionMessages<TException>()
+        where TException : Exception
+    {
+        AllowedMessages.Allow(typeof(TException));
+        return this;
+    }
 
     internal void DeclareIn(IServiceProvider services)
     {

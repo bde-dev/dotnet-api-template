@@ -16,9 +16,14 @@ internal sealed class RedactingRestLogger(ILogger<RestClient> logger, Redactor r
             return;
         }
 
-        var text = redactor.RedactTokens(formatter(state, exception));
-        var loggable = exception is null ? null : new FailureAccount(exception, redactor).Loggable;
-        logger.Log(level, default, text, loggable, static (redacted, _) => redacted);
+        var text = redactor.RedactTokens(formatter(state, null));
+        if (exception is null)
+        {
+            logger.Log(level, default, text, exception: null, static (redacted, _) => redacted);
+            return;
+        }
+
+        new FailureAccount(exception, redactor).WriteTo(logger, level, "{Request:l}", text, new KeyValuePair<string, object?>("Request", text));
     }
 
     public bool IsEnabled(NetCordLogLevel logLevel) => logger.IsEnabled((HostLogLevel)logLevel);

@@ -15,8 +15,9 @@ namespace BdeDev.Discord.Interactions;
 
 internal static class InteractionServices
 {
-    public static IServiceCollection AddInteractionHandling(this IServiceCollection services)
+    public static IServiceCollection AddInteractionHandling(this IServiceCollection services, AllowedExceptionMessages allowedMessages)
     {
+        services.AddSingleton(allowedMessages);
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<ConcurrentDictionary<ulong, OpenInteraction>>();
         services.AddSingleton<InteractionTracing>();
@@ -37,7 +38,7 @@ internal static class InteractionServices
     private static void KeepTokensOutOfRestTelemetry(GatewayClientOptions options, IServiceProvider services)
     {
         var configured = options.RestClientConfiguration;
-        var redactor = new Redactor(options.Token);
+        var redactor = new Redactor(options.Token, services.GetRequiredService<AllowedExceptionMessages>());
         options.RestClientConfiguration = new RestClientConfiguration
         {
             Hostname = configured?.Hostname,

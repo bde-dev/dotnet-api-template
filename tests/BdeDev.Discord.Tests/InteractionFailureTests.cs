@@ -65,7 +65,7 @@ public sealed class InteractionFailureTests
         var recorded = Assert.Single(root.Events);
         Assert.Equal("exception", recorded.Name);
         Assert.Equal("System.InvalidOperationException", recorded.Attributes["exception.type"]);
-        Assert.Equal("the shelf is empty", recorded.Attributes["exception.message"]);
+        Assert.Contains("message left out", recorded.Attributes["exception.message"], StringComparison.Ordinal);
         Assert.Contains(nameof(InteractionFailureTests), recorded.Attributes["exception.stacktrace"], StringComparison.Ordinal);
     }
 
@@ -73,6 +73,12 @@ public sealed class InteractionFailureTests
     {
         var line = Assert.Single(host.Telemetry.Logs, log => log.SeverityNumber >= LowestErrorSeverity);
         Assert.Equal(root.TraceId, line.TraceId);
-        Assert.Equal("System.InvalidOperationException", line.Attributes["exception.type"]);
+        var recorded = Assert.Single(root.Events);
+        foreach (var part in new[] { "exception.type", "exception.message", "exception.stacktrace" })
+        {
+            Assert.Equal(recorded.Attributes[part], line.Attributes[part]);
+        }
+
+        Assert.Contains(recorded.Attributes["exception.stacktrace"], line.Body, StringComparison.Ordinal);
     }
 }

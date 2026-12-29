@@ -1,26 +1,28 @@
+using System.Diagnostics;
+using Microsoft.Extensions.Logging;
+
 namespace BdeDev.Discord.Interactions;
 
-internal sealed class FailureAccount
+internal sealed class FailureAccount(Exception exception, Redactor redactor)
 {
-    public FailureAccount(Exception exception, Redactor redactor)
+    private readonly string _message = redactor.MessageOf(exception);
+    private readonly string _detail = redactor.RedactTokens(Describe(exception, redactor));
+
+    public string ExceptionType { get; } = exception.GetType().ToString();
+
+    public ActivityEvent AsEvent() => new("exception", tags: [.. Attributes()]);
+
+    public void WriteTo(ILogger logger, LogLevel level, string template, string text, params IEnumerable<KeyValuePair<string, object?>> values)
     {
-        ExceptionType = exception.GetType().ToString();
-        Message = redactor.Redact(exception.Message);
-        Detail = redactor.RedactTokens(Describe(exception, redactor));
-
-        var original = exception.ToString();
-        Loggable = string.Equals(redactor.Redact(original), original, StringComparison.Ordinal)
-            ? exception
-            : new RedactedException(Message, Detail);
+        KeyValuePair<string, object?>[] state =
+        [
+            .. values,
+            .. Attributes(),
+            new("Failure", _detail),
+            new("{OriginalFormat}", $"{template}: {{Failure:l}}"),
+        ];
+        logger.Log(level, default, state, exception: null, (_, _) => $"{text}: {_detail}");
     }
-
-    public string ExceptionType { get; }
-
-    public string Message { get; }
-
-    public string Detail { get; }
-
-    public Exception Loggable { get; }
 
     private static string Describe(Exception exception, Redactor redactor)
     {
@@ -34,14 +36,16 @@ internal sealed class FailureAccount
         return string.Join(
             Environment.NewLine,
             [
-                $"{exception.GetType()}: {redactor.Redact(exception.Message)}",
+                $"{exception.GetType()}: {redactor.MessageOf(exception)}",
                 .. causes.Select(cause => $" ---> {Describe(cause, redactor)}{Environment.NewLine}   --- End of inner exception stack trace ---"),
-                exception.StackTrace ?? "",
+                new StackTrace(exception, fNeedFileInfo: true).ToString().TrimEnd(),
             ]);
     }
 
-    private sealed class RedactedException(string message, string detail) : Exception(message)
-    {
-        public override string ToString() => detail;
-    }
+    private IEnumerable<KeyValuePair<string, object?>> Attributes() =>
+    [
+        new("exception.type", ExceptionType),
+        new("exception.message", _message),
+        new("exception.stacktrace", _detail),
+    ];
 }

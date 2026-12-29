@@ -16,7 +16,7 @@ public static class DiscordBotExtensions
     /// connection the app sets is kept and wrapped, and the package alone decides registration, start and stop, and what answers a failure.
     /// </summary>
     /// <param name="builder">The application builder.</param>
-    /// <param name="bot">Declares the app's command, button, select menu and modal modules.</param>
+    /// <param name="bot">Declares the app's command, button, select menu and modal modules, and the exception types whose messages may reach telemetry.</param>
     public static WebApplicationBuilder AddDiscordBot(this WebApplicationBuilder builder, Action<DiscordBotModules> bot)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -38,7 +38,7 @@ public static class DiscordBotExtensions
 
         builder.Services.AddHostedService(services => new ModuleDeclaration(modules, services));
         builder.Services.AddDiscordGateway();
-        builder.Services.AddInteractionHandling();
+        builder.Services.AddInteractionHandling(modules.AllowedMessages);
         builder.Services.AddGatewayLifecycle();
         return builder;
     }
