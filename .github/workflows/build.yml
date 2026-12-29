@@ -338,9 +338,7 @@ jobs:
 
       - name: No stamp this worker made carries a known advisory at any severity, checked on the schedule
         if: ${{ !cancelled() && steps.template-tests.outcome != 'skipped' && github.event_name == 'schedule' }}
-        run: |
-          shopt -s nullglob
-          ../../scripts/check-advisories.sh bin/Sandbox/*/projects/*/
+        run: ../../scripts/check-advisories.sh bin/Sandbox/*/projects/*/
 
       - name: This worker's report, with the cases the tree defines
         if: ${{ !cancelled() && steps.template-tests.outcome != 'skipped' }}
