@@ -25,7 +25,7 @@ public sealed class DescriptorTests
     {
         var descriptors = _analyzers.SelectMany(analyzer => analyzer.SupportedDiagnostics).ToList();
 
-        Assert.Equal(19, descriptors.Select(descriptor => descriptor.Id).Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal(20, descriptors.Select(descriptor => descriptor.Id).Distinct(StringComparer.Ordinal).Count());
         Assert.All(descriptors, descriptor =>
         {
             Assert.StartsWith("BDE", descriptor.Id, StringComparison.Ordinal);
@@ -45,7 +45,7 @@ public sealed class DescriptorTests
             .Order(StringComparer.Ordinal);
 
         Assert.Equal(
-            ["BDE0006", "BDE0008", "BDE0009", "BDE0012", "BDE0015", "BDE0016", "BDE0017", "BDE0020"], ends, StringComparer.Ordinal);
+            ["BDE0006", "BDE0008", "BDE0009", "BDE0012", "BDE0015", "BDE0016", "BDE0017", "BDE0020", "BDE0023"], ends, StringComparer.Ordinal);
     }
 
     [Fact]

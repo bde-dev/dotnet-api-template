@@ -81,6 +81,32 @@ jobs:
           path: out/build/
           if-no-files-found: error
 
+  advisories:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: ./.github/actions/toolchain
+
+      - name: Pack the opinion packages
+        run: scripts/pack.sh
+
+      - name: Restore the in-place template
+        working-directory: templates/WebApi
+        run: dotnet restore
+
+      - name: Restore the sample
+        working-directory: samples/Todo
+        run: dotnet restore
+
+      - name: The in-place template and the sample carry no known advisory at any severity, whether or not this tree is already proven
+        run: scripts/check-advisories.sh templates/WebApi samples/Todo
+
   applications:
     needs: pack
     if: needs.pack.outputs.proven == 'false'
@@ -110,11 +136,16 @@ jobs:
         if: ${{ !cancelled() && steps.pack.outcome == 'success' }}
         run: bash tests/scripts/check-stamped-ci-restores.sh
 
+      - name: The advisory check fails on every severity and on a listing it cannot read
+        if: ${{ !cancelled() && steps.pack.outcome == 'success' }}
+        run: bash tests/scripts/check-advisories.sh
+
       - name: The in-place template builds with warnings as errors, is format-clean and passes its tests
         if: ${{ !cancelled() && steps.pack.outcome == 'success' }}
         working-directory: templates/WebApi
         run: |
-          dotnet build -warnaserror
+          dotnet restore
+          dotnet build --no-restore -warnaserror
           dotnet format --verify-no-changes --no-restore
           dotnet test --solution WebApiTemplate.slnx --no-build
 
@@ -122,7 +153,8 @@ jobs:
         if: ${{ !cancelled() && steps.pack.outcome == 'success' }}
         working-directory: samples/Todo
         run: |
-          dotnet build -warnaserror
+          dotnet restore
+          dotnet build --no-restore -warnaserror
           dotnet format --verify-no-changes --no-restore
           dotnet test --solution Todo.slnx --no-build
 
@@ -168,7 +200,8 @@ jobs:
         if: ${{ !cancelled() && steps.pack.outcome == 'success' }}
         working-directory: tests/BdeDev.Observability.Tests
         run: |
-          dotnet build -warnaserror
+          dotnet restore
+          dotnet build --no-restore -warnaserror
           dotnet format --verify-no-changes --no-restore
           dotnet test --no-build
 
@@ -193,7 +226,8 @@ jobs:
         if: ${{ !cancelled() && steps.pack.outcome == 'success' }}
         working-directory: tests/BdeDev.Build.Analyzers.Tests
         run: |
-          dotnet build -warnaserror
+          dotnet restore
+          dotnet build --no-restore -warnaserror
           dotnet format --verify-no-changes --no-restore
           dotnet test --no-build
 
@@ -201,7 +235,8 @@ jobs:
         if: ${{ !cancelled() && steps.pack.outcome == 'success' }}
         working-directory: tests/BdeDev.Ownership.Tests
         run: |
-          dotnet build -warnaserror
+          dotnet restore
+          dotnet build --no-restore -warnaserror
           dotnet format --verify-no-changes --no-restore
           dotnet test --no-build
 
@@ -209,7 +244,8 @@ jobs:
         if: ${{ !cancelled() && steps.pack.outcome == 'success' }}
         working-directory: tests/BdeDev.Templates.Tests
         run: |
-          dotnet build -warnaserror
+          dotnet restore
+          dotnet build --no-restore -warnaserror
           dotnet format --verify-no-changes --no-restore
 
   template-tests:
@@ -236,7 +272,9 @@ jobs:
           digests: ${{ needs.pack.outputs.digests }}
 
       - name: Build the template tests (warnings are errors)
-        run: dotnet build -warnaserror
+        run: |
+          dotnet restore
+          dotnet build --no-restore -warnaserror
 
       - name: The cases this tree's template tests define, those marked full-layer-only, and this worker's share
         run: |
@@ -254,6 +292,10 @@ jobs:
           BDEDEV_TEMPLATE_TESTS_FULL: ${{ needs.pack.outputs.layer == 'full' }}
           BDEDEV_TEMPLATE_TESTS_CASES: ${{ github.workspace }}/tests/BdeDev.Templates.Tests/TestResults/assigned.txt
         run: dotnet test --no-build -- --report-xunit-trx --report-xunit-trx-filename template-tests.trx
+
+      - name: No stamp this worker made carries a known advisory at any severity, checked on the schedule
+        if: ${{ !cancelled() && steps.template-tests.outcome != 'skipped' && github.event_name == 'schedule' }}
+        run: ../../scripts/check-advisories.sh bin/Sandbox/bde-webapi/projects/*/
 
       - name: This worker's report, with the cases the tree defines
         if: ${{ !cancelled() && steps.template-tests.outcome != 'skipped' }}

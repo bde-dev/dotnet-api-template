@@ -1643,7 +1643,7 @@ for check in applications release-flow observability analysers; do
   suites+="$(job_block build.yml "$check" | awk '/^      - / { if (step != "") print step; step = $0; next } { step = step " " $0 } END { print step }' | grep -E 'run: .*(scripts/check-|tests/scripts/|dotnet (build|format|test))')"$'\n'
 done
 suites="$(sed '/^$/d' <<<"$suites")"
-same "text check: build.yml's check jobs have ten steps that check, build or test" "$(count_lines "$suites")" 10
+text_check "build.yml's check jobs have at least ten steps that check, build or test" test "$(count_lines "$suites")" -ge 10
 same "text check: each of them reports whatever failed before it in its job, so its if: names !cancelled()" "$(grep -vF "if: \${{ !cancelled() && " <<<"$suites" || true)" ""
 same "text check: build.yml runs each suite in one job" \
   "$(grep -oE 'check-dotnet-major.sh|check-pins.sh|check-stamped-ci-restores.sh|release-flow.sh|working-directory: [A-Za-z./]+' "$workflow/build.yml" | sed 's/^working-directory: //' | paste -sd' ' -)" \

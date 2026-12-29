@@ -38,7 +38,7 @@ internal sealed partial class BuildFixture : IDisposable
         return Write($"{name}/{name}.csproj", $"""
             <Project>
               <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" />
-              <Import Project="{_buildFiles}/BdeDev.Build.props" />
+              <Import Project="{_buildFiles}/BdeDev.Build.props" Condition="'$(ExcludeRestorePackageImports)' != 'true'" />
               <PropertyGroup>
                 <TargetFramework>net11.0</TargetFramework>
                 {properties}
@@ -48,12 +48,15 @@ internal sealed partial class BuildFixture : IDisposable
                 {items}
               </ItemGroup>
               <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
-              <Import Project="{_buildFiles}/BdeDev.Build.targets" />
+              <Import Project="{_buildFiles}/BdeDev.Build.targets" Condition="'$(ExcludeRestorePackageImports)' != 'true'" />
             </Project>
             """);
     }
 
-    public async Task<BuildResult> BuildAsync(string project, CancellationToken cancellationToken, params string[] globalProperties)
+    public Task<BuildResult> BuildAsync(string project, CancellationToken cancellationToken, params string[] globalProperties) =>
+        DotNetAsync(cancellationToken, ["build", $"{project}/{project}.csproj", .. globalProperties.Select(property => "-p:" + property)]);
+
+    public async Task<BuildResult> DotNetAsync(CancellationToken cancellationToken, params string[] arguments)
     {
         var start = new ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet")
         {
@@ -62,8 +65,7 @@ internal sealed partial class BuildFixture : IDisposable
             RedirectStandardError = true,
             WorkingDirectory = Root,
         };
-        string[] arguments = ["build", $"{project}/{project}.csproj", "-nologo", "-nodeReuse:false", "-p:UseSharedCompilation=false"];
-        foreach (var argument in arguments.Concat(globalProperties.Select(property => "-p:" + property)))
+        foreach (var argument in arguments.Concat(["-nologo", "-nodeReuse:false", "-p:UseSharedCompilation=false"]))
         {
             start.ArgumentList.Add(argument);
         }
@@ -126,6 +128,9 @@ internal sealed partial class BuildFixture : IDisposable
     {
         public IReadOnlyList<string> Errors(string id) =>
             [.. Output.Split('\n').Where(line => line.Contains($"error {id}:", StringComparison.Ordinal)).Select(line => line.Trim()).Distinct(StringComparer.Ordinal)];
+
+        public IReadOnlyList<string> WarningLines(string id) =>
+            [.. Output.Split('\n').Where(line => line.Contains($"warning {id}:", StringComparison.Ordinal))];
 
         public int Warnings => int.Parse(WarningCount().Match(Output).Groups["count"].Value, System.Globalization.CultureInfo.InvariantCulture);
 

@@ -43,6 +43,11 @@ internal static class RuleSetSettings
             {
                 findings.Add(new SettingFinding(descriptor, property, value, ((IXmlLineInfo)element).LineNumber - 1));
             }
+
+            if (AdvisoryAudit.FindInFile(element, ((IXmlLineInfo)element).LineNumber - 1) is { } turnedDown)
+            {
+                findings.Add(turnedDown);
+            }
         }
 
         return findings;
@@ -77,6 +82,7 @@ internal static class RuleSetSettings
             AddIf(findings, name, property(name), !Meets(effectiveLevel, mode, latestAnalysisLevel));
         }
 
+        findings.AddRange(AdvisoryAudit.FindEvaluated(property));
         return findings;
     }
 
