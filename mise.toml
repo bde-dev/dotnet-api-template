@@ -27,6 +27,7 @@ suite observability tests/BdeDev.Observability.Tests
 suite ownership tests/BdeDev.Ownership.Tests
 suite discord tests/BdeDev.Discord.Tests
 suite webapi-template templates/WebApi --solution WebApiTemplate.slnx
+suite discordbot-template templates/DiscordBot --solution DiscordBotTemplate.slnx
 suite todo-sample samples/Todo --solution Todo.slnx
 exit "$status"
 '''

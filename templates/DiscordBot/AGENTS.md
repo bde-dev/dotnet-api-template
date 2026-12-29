@@ -66,6 +66,7 @@ Write none of this in a handler:
 - **A trace.** Every command, button, select menu and modal runs in its own root span, with the ids of the person, server and channel, and the calls it makes as child spans.
 - **A failure reply.** Let an exception escape: the person reads one plain sentence and the trace id, and the log gets one Error line in that trace.
 - **Command registration.** On start the commands are registered in the one server `Discord:GuildId` names. `Discord:Registration` set to `Global` registers them everywhere instead, replacing the application's whole global list; `Off` registers nothing.
+- **A clean stop.** A stopping bot takes nothing new and waits for the handlers still running, up to the host's shutdown timeout, so a deploy leaves nobody without an answer.
 
 An exception's message is left out of traces and logs, because it can quote what a person typed. `AllowExceptionMessages<TException>()` in the `AddDiscordBot` call lets one exact type's messages in; allow only a type whose text never quotes a person.
 

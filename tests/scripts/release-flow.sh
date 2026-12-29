@@ -794,6 +794,11 @@ record_refused "a combination template.json does not produce, beside every one i
 report "$work/stamped-ci-gone" full
 without_case "$work/stamped-ci-gone" "${full_cases[1]}"
 record_refused "a full run whose stamped-CI replay misses one combination in the report and the list" "1 of the 3 combinations template.json produces did not pass EveryCombinationPassesItsOwnStampedCi: ${full_cases[1]}" "$work/stamped-ci-gone" full
+report "$work/no-symbols" default
+mkdir -p "$repo/templates/Plain/.template.config"
+echo '{"symbols": {}}' > "$repo/templates/Plain/.template.config/template.json"
+record_refused "a template with no symbols whose one combination no test ran" "did not pass EverySupportedCombinationRestoresAndBuildsCleanFromThisPack: BdeDev.Templates.Tests.PlainExecutionTests.EverySupportedCombinationRestoresAndBuildsCleanFromThisPack(args: [])" "$work/no-symbols" default
+rm -r "$repo/templates/Plain"
 report "$work/two-templates" default
 cp -r "$repo/templates/WebApi" "$repo/templates/Worker"
 record_refused "a second template whose combinations no test ran" "3 of the 6 combinations template.json produces did not pass" "$work/two-templates" default
@@ -911,6 +916,8 @@ same "the Web API template produces 18 combinations: 3 of database and messaging
   "$(combinations_of "$source_root/templates/WebApi" | sort -u | wc -l)" 18
 same "none of them asks for wolverine without naming the Postgres it implies" \
   "$(combinations_of "$source_root/templates/WebApi" | grep 'messaging=wolverine' | grep -vc 'database=postgres')" 0
+same "the bot template has no choice symbol, so its one combination is the stamp with no arguments" \
+  "$(combinations_of "$source_root/templates/DiscordBot")" "[]"
 scratch_template() {
   local dir="$work/scratch-template"
   rm -rf "$dir"
@@ -928,6 +935,9 @@ expect "two combinations that stamp the same project, neither naming more than t
 dir="$(scratch_template "{\"colour\": $colour, \"any\": {\"type\": \"computed\", \"value\": \"(colour == \\\"red\\\" || colour == \\\"blue\\\")\"}}")"
 echo '#if (colour == "blue")' > "$dir/Program.cs"
 same "a choice the template's own files read directly is not pruned by the computed symbols that also read it" "$(combinations_of "$dir" | wc -l)" 2
+dir="$(scratch_template '{}')"
+echo '{"symbols":' > "$dir/.template.config/template.json"
+expect "a template.json that cannot be read is an error, not a template with no symbols" 1 "cannot be read" combinations_of "$dir"
 expect "an operator the script cannot read is an error, never a guess" 1 "cannot be read" combinations_of "$(scratch_template "{\"colour\": $colour, \"any\": {\"type\": \"computed\", \"value\": \"(colour > 1)\"}}")"
 expect "a computed symbol that reads an unknown name is an error" 1 "which no symbol before it defines" combinations_of "$(scratch_template "{\"colour\": $colour, \"any\": {\"type\": \"computed\", \"value\": \"(shade == \\\"red\\\")\"}}")"
 
@@ -1306,6 +1316,15 @@ image_check "a foreign base image named by a lower-case from is refused" 1 "FROM
 { cat "$work/Dockerfile.good"; echo 'copy src/Probe.Api/Probe.Api.csproj .'; } > "$probe_dockerfile"
 image_check "a project file copied by a lower-case copy is refused" 1 "names a project file by hand"
 
+cp "$work/Dockerfile.good" "$probe_dockerfile"
+mkdir -p "$image_stamp/src/Probe.Worker"
+cp "$work/Dockerfile.good" "$image_stamp/src/Probe.Worker/Dockerfile"
+image_check "a stamp with two Dockerfiles is refused, since nothing says which one is the app's" 1 "exactly one project under src/ with a Dockerfile"
+rm -r "$image_stamp/src/Probe.Worker"
+rm "$probe_dockerfile"
+image_check "and so is a stamp with none" 1 "exactly one project under src/ with a Dockerfile"
+expect "the agent check refuses a stamp given only some of its symbols" 2 "give every symbol of the stamp" bash "$source_root/scripts/check-agent-files.sh" "$image_stamp" --auth=jwt
+
 major_repo="$work/major"
 mkdir -p "$major_repo/scripts"
 cp "$source_root/scripts/check-dotnet-major.sh" "$major_repo/scripts/"
@@ -1475,7 +1494,7 @@ same "the README's config names the variable that holds the token, never the tok
   "$(grep -c '%GITHUB_TOKEN%' "$INSTALL_RECORD") $(grep -c stranger_token "$INSTALL_RECORD" || true)" "1 0"
 same "the README's install leaves nothing behind in the home folder" "$(find "$work/stranger" -type f)" ""
 same "text check: the README asks for no token but one limited to read:packages, and never writes one to NuGet's own config" \
-  "$(grep -nE 'gh auth|nuget add source|clear-text' "$source_root/README.md" "$source_root/templates/WebApi/nuget.stamp.config" || true)" ""
+  "$(grep -nE 'gh auth|nuget add source|clear-text' "$source_root/README.md" "$source_root"/templates/*/nuget.stamp.config || true)" ""
 text_check "benchmarks.yml installs through canary-install.sh" grep -qF "bash repo/scripts/canary-install.sh" "$workflow/benchmarks.yml"
 same "text check: benchmarks.yml adds no NuGet source and installs no template itself" "$(grep -nE 'nuget add source|dotnet new install' "$workflow/benchmarks.yml" || true)" ""
 sources_of_own_packages() {
@@ -1499,6 +1518,16 @@ for project in templates/WebApi samples/Todo; do
   same "text check: $project's Dockerfile publishes with no second restore" \
     "$(cat "$source_root/$project"/src/*.Api/Dockerfile | grep 'dotnet publish' | grep -vc -- '--no-restore')" 0
 done
+bot="$source_root/templates/DiscordBot"
+same "text check: the bot template publishes one port, the collector's, on 127.0.0.1" \
+  "$(awk '/^    ports:$/ { inside = 1; next } inside && /^      - / { print $2; next } { inside = 0 }' "$bot/compose.yaml" | paste -sd' ' -)" '"127.0.0.1:4317:4317"'
+same "text check: the bot template sends telemetry to localhost on the host and to the collector inside Compose" \
+  "$(cat "$bot"/src/*/appsettings.Development.json "$bot/compose.yaml" | grep -oE 'OTEL_EXPORTER_OTLP_ENDPOINT[":= ]+http://[a-z]+:4317' | grep -oE '[a-z]+:4317' | paste -sd' ' -)" \
+  "localhost:4317 collector:4317"
+same "text check: the bot template asks its owner for one token and one server id" \
+  "$(grep -oE '[$][{][A-Z_]+[}]' "$bot/compose.yaml" | sort -u | paste -sd' ' -)" '${DISCORD_GUILD_ID} ${DISCORD_TOKEN}'
+same "text check: the bot template's Dockerfile publishes with no second restore" \
+  "$(cat "$bot"/src/*/Dockerfile | grep 'dotnet publish' | grep -vc -- '--no-restore')" 0
 generated="$(tr -s ' \n' ' ' < "$source_root/GENERATED-PROJECTS.md")"
 text_check "generated files may be used under any terms, with no notice to keep" \
   has_all "$generated" "under any terms you choose" "You do not need to keep the MIT copyright notice or permission notice in the generated project"
@@ -1625,7 +1654,7 @@ same "text check: build.yml's jobs are the pack, the checks beside each other an
   "pack advisories applications release-flow observability discord analysers template-tests proof"
 advisories_job="$(job_block build.yml advisories)"
 text_check "the advisory check runs on the schedule alone and waits for no job, so a proven tree is checked too" \
-  has_all "$advisories_job" "    if: github.event_name == 'schedule'" "scripts/check-advisories.sh templates/WebApi samples/Todo"
+  has_all "$advisories_job" "    if: github.event_name == 'schedule'" "scripts/check-advisories.sh templates/WebApi templates/DiscordBot samples/Todo"
 same "text check: and no job waits for it, since the proof job refuses a skipped one" "$(grep -cE '^    needs:.*advisories' "$workflow/build.yml")$(grep -c '^    needs:' <<<"$advisories_job" || true)" "00"
 same "text check: only the pack job packs for the checks beside it, and the advisory check for itself" \
   "$(grep -c 'scripts/pack.sh' "$workflow/build.yml") $(grep -c 'scripts/pack.sh' <<<"$(job_block build.yml pack)") $(grep -c 'scripts/pack.sh' <<<"$advisories_job")" "2 1 1"
@@ -1651,7 +1680,7 @@ text_check "build.yml's check jobs have at least ten steps that check, build or 
 same "text check: each of them reports whatever failed before it in its job, so its if: names !cancelled()" "$(grep -vF "if: \${{ !cancelled() && " <<<"$suites" || true)" ""
 same "text check: build.yml runs each suite in one job" \
   "$(grep -oE 'check-dotnet-major.sh|check-pins.sh|check-stamped-ci-restores.sh|release-flow.sh|working-directory: [A-Za-z./]+' <<<"$(for check in $checks; do job_block build.yml "$check"; done)" | sed 's/^working-directory: //' | paste -sd' ' -)" \
-  "check-dotnet-major.sh check-pins.sh check-stamped-ci-restores.sh templates/WebApi samples/Todo release-flow.sh tests/BdeDev.Observability.Tests tests/BdeDev.Discord.Tests tests/BdeDev.Build.Analyzers.Tests tests/BdeDev.Ownership.Tests tests/BdeDev.Templates.Tests tests/BdeDev.Templates.Tests"
+  "check-dotnet-major.sh check-pins.sh check-stamped-ci-restores.sh templates/WebApi templates/DiscordBot samples/Todo release-flow.sh tests/BdeDev.Observability.Tests tests/BdeDev.Discord.Tests tests/BdeDev.Build.Analyzers.Tests tests/BdeDev.Ownership.Tests tests/BdeDev.Templates.Tests tests/BdeDev.Templates.Tests"
 same "text check: the job that tests the sample builds its image from the same pack, whatever failed before it" \
   "$(job_block build.yml applications | grep -B1 -F "run: docker build --build-context repository=. -f samples/Todo/src/Todo.Api/Dockerfile samples/Todo" | grep -cF "if: \${{ !cancelled() && steps.pack.outcome == 'success' }}" || true)" 1
 text_check "build.yml resolves the commit once, in the pack job, which hands it over" \
