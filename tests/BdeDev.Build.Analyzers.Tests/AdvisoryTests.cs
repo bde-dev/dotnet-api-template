@@ -55,12 +55,12 @@ public sealed class AdvisoryTests : IDisposable
     }
 
     [Theory]
-    [InlineData("<PackageReference Include=\"Newtonsoft.Json\" Version=\"12.0.1\" NoWarn=\"NU1903\" />")]
-    [InlineData("<PackageReference Include=\"Newtonsoft.Json\" Version=\"12.0.1\" nowarn=\"NU1903\" />")]
-    [InlineData("<PackageReference Include=\"Newtonsoft.Json\" Version=\"12.0.1\"><nowarn>NU1903</nowarn></PackageReference>")]
-    public async Task AHighAdvisoryHiddenOnItsReferenceFailsTheStepsAStampsCiRuns(string reference)
+    [InlineData("NoWarn=\"NU1903\"", "")]
+    [InlineData("nowarn=\"NU1903\"", "")]
+    [InlineData("", "<nowarn>NU1903</nowarn>")]
+    public async Task AHighAdvisoryHiddenOnItsReferenceFailsTheStepsAStampsCiRuns(string attribute, string child)
     {
-        _fixture.Project("Fixture.Api", items: reference).Write("Fixture.Api/Clock.cs", Clock);
+        _fixture.Project("Fixture.Api", items: Reference("Newtonsoft.Json", "12.0.1", attribute, child)).Write("Fixture.Api/Clock.cs", Clock);
 
         var restore = await _fixture.DotNetAsync(TestContext.Current.CancellationToken, "restore", "Fixture.Api/Fixture.Api.csproj");
         var build = await _fixture.DotNetAsync(TestContext.Current.CancellationToken, "build", "Fixture.Api/Fixture.Api.csproj", "--no-restore", "-warnaserror");
@@ -188,7 +188,8 @@ public sealed class AdvisoryTests : IDisposable
         </Project>
         """;
 
-    private static string Reference(string package, string version) => $"""<PackageReference Include="{package}" Version="{version}" />""";
+    private static string Reference(string package, string version, string attribute = "", string child = "") =>
+        $"""<PackageReference Include="{package}" Version="{version}" {attribute}>{child}</PackageReference>""";
 
     private static void AssertAdvisoriesWereRead(BuildFixture.BuildResult result)
     {
