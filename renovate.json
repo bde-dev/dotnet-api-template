@@ -4,6 +4,7 @@
   "schedule": ["before 6am on monday"],
   "updateNotScheduled": false,
   "dependencyDashboard": true,
+  "vulnerabilityAlerts": { "enabled": false },
   "separateMinorPatch": true,
   "packageRules": [
     {

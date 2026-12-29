@@ -511,7 +511,7 @@ and layer its name claims. Artifacts are kept 90 days; an older tree is simply b
 
 Each merged version bump is a tree to prove and usually a release to publish, so `renovate.json`
 gathers third-party updates instead of taking each as it ships. Renovate creates and updates
-its branches only in one window, early on Monday, and sorts what it finds into lanes:
+its branches in one window, early on Monday, and sorts what it finds into lanes:
 
 - patches in one pull request, the group `third-party`, on the branch
   `renovate/patch-third-party`, the one `build.yml` runs the full layer for. Renovate adds the
@@ -521,6 +521,15 @@ its branches only in one window, early on Monday, and sorts what it finds into l
   package: its patch is offered beside a newer minor, not replaced by it;
 - each major only on request, from the checkbox on Renovate's dependency dashboard issue, so
   none is built before someone means to take it.
+
+A high or critical advisory does not wait for Monday. When a Build of `main` goes red on one
+(`NU1903`, `NU1904`), `.github/workflows/urgent-renovate.yml` ticks the patch and minor lanes on the
+dependency dashboard issue, which Renovate reads as leave to skip its schedule, so its next nightly
+run proposes them. It leaves a comment there naming the package and the advisory, and that comment is
+why each advisory is acted on once. An advisory neither lane lifts, such as one on a transitive package
+no parent has moved past, needs the patched version pinned by hand. A low or moderate advisory starts
+nothing, and Renovate's own vulnerability pull requests are off because they ignore severity: its fix
+comes with a Monday pull request.
 
 The third-party actions in `.github/` ride the same lanes. Each names the full commit it runs, with
 its version after it (`@<commit> # v4.4.0`), because a tag can be moved to other code and a commit
