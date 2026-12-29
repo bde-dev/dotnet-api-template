@@ -41,6 +41,8 @@ public sealed class FloorHost : IAsyncDisposable
 
     public int NotesHandled => _received.Notes;
 
+    public IReadOnlyList<string> ReadinessWarnings => [.. _received.Log.Warnings.Where(warning => warning.Contains("readiness check", StringComparison.Ordinal))];
+
     public IReadOnlyList<string> ProxyWarnings => [.. _received.Log.Warnings.Where(warning => warning.Contains(Floor.TrustedProxies, StringComparison.Ordinal))];
 
     public static Task<FloorHost> StartAsync(params string[] environment) =>

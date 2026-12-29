@@ -64,32 +64,59 @@ public sealed class ReadinessTests
     }
 
     [Fact]
-    public async Task ACheckStillHangingPastItsDeadlineIsReportedAsUnhealthyAndNeverStartedAgainBesideItself()
+    public async Task AHungCheckIsUnhealthyAtOnceStartedAtMostOnceAMinuteAndRecoversByItself()
     {
+        var clock = new ManualClock();
         var started = 0;
-        var released = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        await using var host = await StartAsync(async _ =>
+        var hang = true;
+        using var starts = new SemaphoreSlim(0);
+        await using var host = await FloorHost.StartAsync(new FloorHost.Service(Services: builder =>
         {
-            Interlocked.Increment(ref started);
-            await released.Task;
-            return HealthCheckResult.Healthy();
-        });
+            builder.Services.AddSingleton<TimeProvider>(clock);
+            builder.Services.AddHealthChecks()
+                .AddAsyncCheck("lost-connection", async () =>
+                {
+                    Interlocked.Increment(ref started);
+                    starts.Release();
+                    if (Volatile.Read(ref hang))
+                    {
+                        await Task.Delay(Timeout.Infinite, CancellationToken.None);
+                    }
+
+                    return HealthCheckResult.Healthy();
+                }, [Health.ReadyTag])
+                .AddCheck("steady", () => HealthCheckResult.Healthy(), [Health.ReadyTag]);
+        }));
         using var client = host.Client();
+        client.Timeout = TimeSpan.FromSeconds(10);
 
-        var hung = await StatusAsync(client);
-        await Task.Delay(TimeSpan.FromSeconds(1.5), TestContext.Current.CancellationToken);
-        var clock = Stopwatch.StartNew();
-        var stillHung = await StatusAsync(client);
-        var answeredIn = clock.Elapsed;
-        var startedWhileHanging = Volatile.Read(ref started);
-        released.SetResult();
-        await UntilAsync(client, HttpStatusCode.OK);
+        async Task<HttpStatusCode> StatusAtTheDeadlineAsync()
+        {
+            var answer = StatusAsync(client);
+            Assert.True(await starts.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken), "the checks were not started");
+            clock.Advance(TimeSpan.FromSeconds(5));
+            return await answer;
+        }
 
-        Assert.Equal(HttpStatusCode.ServiceUnavailable, hung);
-        Assert.Equal(HttpStatusCode.ServiceUnavailable, stillHung);
-        Assert.InRange(answeredIn, TimeSpan.Zero, TimeSpan.FromSeconds(1));
-        Assert.Equal(1, startedWhileHanging);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, await StatusAtTheDeadlineAsync());
+        clock.Advance(TimeSpan.FromSeconds(54));
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, await StatusAsync(client));
+        Assert.Equal(1, started);
+        Assert.Empty(host.ReadinessWarnings);
+
+        clock.Advance(TimeSpan.FromSeconds(1));
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, await StatusAtTheDeadlineAsync());
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, await StatusAsync(client));
+        Assert.Equal(2, started);
+        var warning = Assert.Single(host.ReadinessWarnings);
+        Assert.Contains("lost-connection", warning, StringComparison.Ordinal);
+        Assert.DoesNotContain("steady", warning, StringComparison.Ordinal);
+
+        Volatile.Write(ref hang, value: false);
+        clock.Advance(TimeSpan.FromSeconds(55));
         Assert.Equal(HttpStatusCode.OK, await StatusAsync(client));
+        Assert.Equal(3, started);
+        Assert.Equal(2, host.ReadinessWarnings.Count);
     }
 
     [Theory]
