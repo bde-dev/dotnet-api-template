@@ -22,6 +22,9 @@ public sealed class AdvisoryTests : IDisposable
 
     private const string Suppression = $"""<NuGetAuditSuppress Include="{NewtonsoftAdvisory}" />""";
 
+    private const string NuGetOrg = "<add key=\"nuget.org\" value=\"https://api.nuget.org/v3/index.json\" />";
+    private const string Folder = "<add key=\"folder\" value=\"folder\" />";
+
     private static readonly string[] _turnedDown =
     [
         "NuGetAudit 'false'",
@@ -149,6 +152,50 @@ public sealed class AdvisoryTests : IDisposable
     }
 
     [Fact]
+    public async Task AnAuditSourceWithNoAdvisoryDataFailsTheBuild()
+    {
+        WithSources(NuGetOrg, $"<auditSources><clear />{Folder}</auditSources>").Project("Fixture.Api", items: Reference("Newtonsoft.Json", "12.0.1")).Write("Fixture.Api/Clock.cs", Clock);
+
+        var result = await _fixture.BuildAsync("Fixture.Api", TestContext.Current.CancellationToken);
+
+        Assert.NotEqual(0, result.ExitCode);
+        Assert.Contains(result.Errors("NU1905"), line => line.Contains("'folder'", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(NuGetOrg, "")]
+    [InlineData(NuGetOrg + Folder, "")]
+    [InlineData(NuGetOrg + Folder, "<auditSources><clear /></auditSources>")]
+    [InlineData(NuGetOrg + Folder, "<auditSources><clear />" + NuGetOrg + "</auditSources>")]
+    [InlineData(Folder, "<auditSources><clear /><!-- the mirror has none -->" + NuGetOrg + "</auditSources>")]
+    public async Task ACleanServiceWithAnAdvisorySourceBuildsWhateverItsOtherFeedsCarry(string packageSources, string auditSources)
+    {
+        WithSources(packageSources, auditSources).Project("Fixture.Api").Write("Fixture.Api/Clock.cs", Clock);
+
+        var result = await _fixture.BuildAsync("Fixture.Api", TestContext.Current.CancellationToken);
+
+        Assert.True(result.ExitCode == 0, result.Output);
+        Assert.Equal(0, result.Warnings);
+    }
+
+    [Theory]
+    [InlineData("", "")]
+    [InlineData("<auditSources><clear /></auditSources>", "<configuration><auditSources><clear />" + NuGetOrg + "</auditSources></configuration>")]
+    [InlineData("<!-- <auditSources>" + NuGetOrg + "</auditSources> -->", "")]
+    public async Task AuditTurnedDownByHavingNoAdvisorySourceAtAllFailsTheBuild(string auditSources, string furtherConfig)
+    {
+        WithSources(Folder, auditSources).Project("Fixture.Api").Write("Fixture.Api/Clock.cs", Clock);
+        if (furtherConfig.Length > 0)
+        {
+            _fixture.Write("Fixture.Api/nuget.config", BuildFixture.NuGetConfig(Folder, auditSources)).Write("nuget.config", furtherConfig);
+        }
+
+        var result = await _fixture.BuildAsync("Fixture.Api", TestContext.Current.CancellationToken);
+
+        AssertTheRestoreIsRefused(result, "neither nuget.org nor an audit source");
+    }
+
+    [Fact]
     public async Task ALowerAdvisoryIsAWarningAndTheBuildPassesWithWarningsAsErrorsToo()
     {
         _fixture.Project("Fixture.Api", items: Reference("Azure.Identity", "1.11.0")).Write("Fixture.Api/Clock.cs", Clock);
@@ -267,6 +314,16 @@ public sealed class AdvisoryTests : IDisposable
 
     private static string Reference(string package, string version, string attribute = "", string child = "") =>
         $"""<PackageReference Include="{package}" Version="{version}" {attribute}>{child}</PackageReference>""";
+
+    private BuildFixture WithSources(string packageSources, string auditSources)
+    {
+        foreach (var folder in new[] { "folder", "Fixture.Api/folder" })
+        {
+            Directory.CreateDirectory(Path.Combine(_fixture.Root, folder));
+        }
+
+        return _fixture.Write("nuget.config", BuildFixture.NuGetConfig(packageSources, auditSources));
+    }
 
     private static void AssertTheRestoreIsRefused(BuildFixture.BuildResult build, string named)
     {

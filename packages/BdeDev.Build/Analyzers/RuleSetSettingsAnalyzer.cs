@@ -20,20 +20,23 @@ public sealed class RuleSetSettingsAnalyzer : DiagnosticAnalyzer
             var global = start.Options.AnalyzerConfigOptionsProvider.GlobalOptions;
             var latest = global.TryGetValue(RuleSetSettings.LatestAnalysisLevelKey, out var value) ? value : null;
             string Evaluated(string name) => global.TryGetValue("build_property." + name, out var setting) ? setting : "";
+            var files = new ServiceFiles(start.Options, start.CancellationToken);
             var reportedInFiles = new ConcurrentDictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
 
-            start.RegisterAdditionalFileAction(file => AnalyzeProjectFile(file, Evaluated, latest, reportedInFiles));
+            start.RegisterAdditionalFileAction(file => AnalyzeProjectFile(file, files, Evaluated, latest, reportedInFiles));
             start.RegisterCompilationEndAction(end => AnalyzeEvaluated(end, Evaluated, latest, reportedInFiles));
         });
     }
 
     private static void AnalyzeProjectFile(
-        AdditionalFileAnalysisContext context, Func<string, string> evaluated, string? latest, ConcurrentDictionary<string, bool> reportedInFiles)
+        AdditionalFileAnalysisContext context,
+        ServiceFiles files,
+        Func<string, string> evaluated,
+        string? latest,
+        ConcurrentDictionary<string, bool> reportedInFiles)
     {
         var file = context.AdditionalFile;
-        if (!context.Options.AnalyzerConfigOptionsProvider.GetOptions(file).TryGetValue(HouseScope.HouseInputKey, out var input)
-            || !string.Equals(input.Trim(), ConfigSuppressionAnalyzer.MSBuildInput, StringComparison.Ordinal)
-            || file.GetText(context.CancellationToken) is not { } text)
+        if (!files.IsReadAsMSBuild(file, context.Options) || file.GetText(context.CancellationToken) is not { } text)
         {
             return;
         }

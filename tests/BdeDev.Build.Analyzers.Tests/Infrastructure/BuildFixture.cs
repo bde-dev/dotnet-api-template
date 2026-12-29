@@ -111,6 +111,9 @@ internal sealed partial class BuildFixture : IDisposable
         return config.ToString();
     }
 
+    public static string NuGetConfig(string packageSources, string auditSources = "") =>
+        $"<configuration><packageSources><clear />{packageSources}</packageSources>{auditSources}</configuration>";
+
     public static string PinnedReference(string packageId)
     {
         var pins = XDocument.Load(Path.Combine(RepositoryRoot(), "Directory.Packages.props"));

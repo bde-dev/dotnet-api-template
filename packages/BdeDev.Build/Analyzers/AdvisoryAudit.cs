@@ -7,8 +7,8 @@ internal static class AdvisoryAudit
     private const string Suppression = "NuGetAuditSuppress";
     private const string ListPrefix = "BdeDev";
 
-    private static readonly string[] _failing = ["NU1903", "NU1904"];
-    private static readonly string[] _reported = ["NU1901", "NU1902", "NU1903", "NU1904"];
+    private static readonly string[] _failing = ["NU1903", "NU1904", "NU1905"];
+    private static readonly string[] _reported = ["NU1901", "NU1902", "NU1903", "NU1904", "NU1905"];
     private static readonly string[] _settings = ["NuGetAudit", "NuGetAuditLevel", "NuGetAuditMode", "EmitAssetsLogMessages"];
     private static readonly string[] _lists = [Suppression, "MSBuildWarningsAsMessages", "MSBuildWarningsNotAsErrors"];
     private static readonly char[] _separators = [';', ',', ' ', '\t', '\r', '\n'];

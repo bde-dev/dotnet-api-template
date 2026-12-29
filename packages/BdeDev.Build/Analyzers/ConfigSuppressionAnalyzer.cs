@@ -8,7 +8,6 @@ namespace BdeDev.Build.Analyzers;
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class ConfigSuppressionAnalyzer : DiagnosticAnalyzer
 {
-    internal const string MSBuildInput = "MSBuild";
     internal const string AnalyzerConfigInput = "AnalyzerConfig";
 
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } =
@@ -18,35 +17,30 @@ public sealed class ConfigSuppressionAnalyzer : DiagnosticAnalyzer
     {
         context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.Analyze | GeneratedCodeAnalysisFlags.ReportDiagnostics);
         context.EnableConcurrentExecution();
-        context.RegisterAdditionalFileAction(AnalyzeFile);
+        context.RegisterCompilationStartAction(start =>
+        {
+            var files = new ServiceFiles(start.Options, start.CancellationToken);
+            start.RegisterAdditionalFileAction(file => AnalyzeFile(file, files));
+        });
     }
 
-    private static void AnalyzeFile(AdditionalFileAnalysisContext context)
+    private static void AnalyzeFile(AdditionalFileAnalysisContext context, ServiceFiles files)
     {
         var file = context.AdditionalFile;
-        if (!context.Options.AnalyzerConfigOptionsProvider.GetOptions(file).TryGetValue(HouseScope.HouseInputKey, out var input))
+        var isAnalyzerConfig = ServiceFiles.InputOf(file, context.Options) is AnalyzerConfigInput;
+        if ((!isAnalyzerConfig && !files.IsReadAsMSBuild(file, context.Options)) || file.GetText(context.CancellationToken) is not { } text)
         {
             return;
         }
 
-        var text = file.GetText(context.CancellationToken);
-        if (text is null)
+        if (isAnalyzerConfig)
         {
+            Report(context, text, HouseDiagnostics.SeverityKey, AnalyzerConfigKeys.Severities(text));
+            Report(context, text, HouseDiagnostics.GeneratedCodeKey, AnalyzerConfigKeys.GeneratedCode(text));
             return;
         }
 
-        switch (input.Trim())
-        {
-            case MSBuildInput:
-                Report(context, text, HouseDiagnostics.NoWarn, MSBuildNoWarn.Find(text.ToString()));
-                break;
-            case AnalyzerConfigInput:
-                Report(context, text, HouseDiagnostics.SeverityKey, AnalyzerConfigKeys.Severities(text));
-                Report(context, text, HouseDiagnostics.GeneratedCodeKey, AnalyzerConfigKeys.GeneratedCode(text));
-                break;
-            default:
-                break;
-        }
+        Report(context, text, HouseDiagnostics.NoWarn, MSBuildNoWarn.Find(text.ToString()));
     }
 
     private static void Report(

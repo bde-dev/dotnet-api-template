@@ -14,7 +14,7 @@
          and mode per category, the nullable context), wherever they were set. -->
   <PropertyGroup>
     <BdeDevHouseRules>true</BdeDevHouseRules>
-    <MSBuildWarningsAsErrors>$(MSBuildWarningsAsErrors);NU1903;NU1904</MSBuildWarningsAsErrors>
+    <MSBuildWarningsAsErrors>$(MSBuildWarningsAsErrors);NU1903;NU1904;NU1905</MSBuildWarningsAsErrors>
     <MSBuildWarningsNotAsErrors>$(MSBuildWarningsNotAsErrors);NU1901;NU1902</MSBuildWarningsNotAsErrors>
   </PropertyGroup>
 

@@ -94,6 +94,24 @@ public sealed class BuildTests : IDisposable
         Assert.Equal(0, result.Warnings);
     }
 
+    [Theory]
+    [InlineData("eng/Shared.props")]
+    [InlineData("$(MSBuildThisFileDirectory)eng/Shared.props")]
+    public async Task AFileTheBuildImportsFromANestedCheckoutIsScanned(string import)
+    {
+        _fixture
+            .Write("Directory.Build.props", $"""<Project><Import Project="{import}" /></Project>""")
+            .Write("eng/.git", "gitdir: ../.git/modules/eng\n")
+            .Write("eng/Shared.props", "<Project><PropertyGroup><NoWarn>$(NoWarn);CA1822</NoWarn></PropertyGroup></Project>")
+            .Write("eng/Unused.props", "<Project><PropertyGroup><NoWarn>CA1823</NoWarn></PropertyGroup></Project>")
+            .Project("Fixture.Api")
+            .Write("Fixture.Api/Slugs.cs", Slugs);
+
+        var result = await _fixture.BuildAsync("Fixture.Api", TestContext.Current.CancellationToken);
+
+        Assert.Contains("eng/Shared.props(1,1)", Assert.Single(result.Errors("BDE0004")), StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task EveryMSBuildFileOfTheServicesOwnCheckoutIsScannedEvenWhenNothingImportsIt()
     {
