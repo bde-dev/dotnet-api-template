@@ -11,9 +11,7 @@ version="$(scripts/version.sh "${2:-}")"
 mkdir -p artifacts "$out"
 rm -f artifacts/*.nupkg
 
-packages="$(dotnet nuget locals global-packages --list | sed -n 's/^global-packages: //p')"
-[[ -n "$packages" ]] || { echo "pack: dotnet named no global packages folder, so an earlier $version could be restored in place of this one" >&2; exit 1; }
-rm -rf "${packages%/}"/bdedev.*/"${version,,}"
+rm -rf obj/packages/bdedev.*
 
 # Everything packs into artifacts/ first: the library packages restore BdeDev.Build
 # from there (repo nuget.config), so Build must be packed and present before them.
