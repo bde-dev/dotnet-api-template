@@ -120,6 +120,23 @@ public sealed class ReadinessTests
     }
 
     [Theory]
+    [InlineData(HealthStatus.Healthy, HealthStatus.Unhealthy, HealthStatus.Unhealthy, HttpStatusCode.ServiceUnavailable)]
+    [InlineData(HealthStatus.Unhealthy, HealthStatus.Healthy, HealthStatus.Unhealthy, HttpStatusCode.ServiceUnavailable)]
+    [InlineData(HealthStatus.Healthy, HealthStatus.Degraded, HealthStatus.Degraded, HttpStatusCode.OK)]
+    public async Task TheWorstOfTheChecksIsTheAnswer(HealthStatus first, HealthStatus second, HealthStatus worst, HttpStatusCode expected)
+    {
+        await using var host = await FloorHost.StartAsync(new FloorHost.Service(Services: builder => builder.Services.AddHealthChecks()
+            .AddCheck("first", () => new HealthCheckResult(first), [Health.ReadyTag])
+            .AddCheck("second", () => new HealthCheckResult(second), [Health.ReadyTag])));
+        using var client = host.Client();
+
+        using var response = await client.GetAsync(_ready, TestContext.Current.CancellationToken);
+
+        Assert.Equal(expected, response.StatusCode);
+        Assert.Equal(worst.ToString(), await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Theory]
     [InlineData(HealthStatus.Healthy, HttpStatusCode.OK)]
     [InlineData(HealthStatus.Degraded, HttpStatusCode.OK)]
     [InlineData(HealthStatus.Unhealthy, HttpStatusCode.ServiceUnavailable)]
