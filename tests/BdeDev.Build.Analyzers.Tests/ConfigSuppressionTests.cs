@@ -6,6 +6,7 @@ public sealed class ConfigSuppressionTests
     private const string AnalyzerConfig = "AnalyzerConfig";
     private const string ProjectFile = "/src/Plain.Demo.Api/Plain.Demo.Api.csproj";
     private const string EditorConfig = "/src/.editorconfig";
+    private const string RulesTargets = "/src/packages/BdeDev.Build/buildTransitive/BdeDev.Build.targets";
 
     [Theory]
     [InlineData("<PropertyGroup>\n    <NoWarn>$(NoWarn);CA1822</NoWarn>\n  </PropertyGroup>", "CA1822")]
@@ -35,6 +36,23 @@ public sealed class ConfigSuppressionTests
     [InlineData("<!-- <NoWarn>CA1822</NoWarn> -->")]
     public async Task ProjectFilesWithoutAnAddedNoWarnBuild(string body) =>
         Assert.Empty(await AnalyzeFile(ProjectFile, Project(body), MSBuild));
+
+    [Fact]
+    public async Task TheDiscordExceptionIsReadOnlyInTheRulesOwnTargets()
+    {
+        const string exception = "<PropertyGroup>\n    <NoWarn Condition=\"'$(PackageId)' == 'BdeDev.Discord'\">$(NoWarn);NU5104</NoWarn>\n  </PropertyGroup>";
+
+        Assert.Empty(await AnalyzeFile(RulesTargets, Project(exception), MSBuild));
+        Assert.Equal(["BDE0004"], Found.Ids(await AnalyzeFile("/src/BdeDev.Discord/BdeDev.Discord.csproj", Project(exception), MSBuild)));
+    }
+
+    [Theory]
+    [InlineData("<NoWarn>$(NoWarn);NU5104</NoWarn>")]
+    [InlineData("<NoWarn Condition=\"'$(PackageId)' == 'Acme.Discord'\">$(NoWarn);NU5104</NoWarn>")]
+    [InlineData("<NoWarn Condition=\"'$(PackageId)' == 'BdeDev.Discord' or '$(AllowPrerelease)' == 'true'\">$(NoWarn);NU5104</NoWarn>")]
+    [InlineData("<NoWarn Condition=\"'$(PackageId)' == 'BdeDev.Discord'\">$(NoWarn);NU5104;CA1822</NoWarn>")]
+    public async Task TheDiscordExceptionCoversNoOtherPackageAndNoOtherWarning(string noWarn) =>
+        Assert.Equal(["BDE0004"], Found.Ids(await AnalyzeFile(RulesTargets, Project($"<PropertyGroup>\n    {noWarn}\n  </PropertyGroup>"), MSBuild)));
 
     [Fact]
     public async Task AFileThatIsNotXmlIsNotAProjectFile() =>

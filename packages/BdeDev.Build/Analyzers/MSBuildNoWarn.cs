@@ -8,7 +8,7 @@ internal static class MSBuildNoWarn
     private const string Inherited = "$(NoWarn)";
     private static readonly char[] _separators = [';', ',', ' ', '\t', '\r', '\n'];
 
-    internal static IReadOnlyList<ConfigFinding> Find(string text)
+    internal static IReadOnlyList<ConfigFinding> Find(string path, string text)
     {
         XDocument document;
         try
@@ -23,7 +23,7 @@ internal static class MSBuildNoWarn
         var findings = new List<ConfigFinding>();
         foreach (var element in document.Descendants())
         {
-            if (string.Equals(element.Name.LocalName, "NoWarn", StringComparison.Ordinal))
+            if (string.Equals(element.Name.LocalName, "NoWarn", StringComparison.Ordinal) && !DiscordPrereleaseException.Is(path, element))
             {
                 Add(findings, element, element.Value);
             }

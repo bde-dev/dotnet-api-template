@@ -24,6 +24,8 @@ internal sealed partial class BuildFixture : IDisposable
 
     public string Root { get; } = Path.Combine(Path.GetTempPath(), "bdedev-house-" + Guid.NewGuid().ToString("N"));
 
+    private string Packages => Path.Combine(Root, "packed");
+
     public BuildFixture Write(string relativePath, string content)
     {
         var path = Path.Combine(Root, relativePath);
@@ -53,7 +55,15 @@ internal sealed partial class BuildFixture : IDisposable
             """);
     }
 
-    public async Task<BuildResult> BuildAsync(string project, CancellationToken cancellationToken, params string[] globalProperties)
+    public Task<BuildResult> BuildAsync(string project, CancellationToken cancellationToken, params string[] globalProperties) =>
+        RunAsync("build", project, cancellationToken, globalProperties);
+
+    public Task<BuildResult> PackAsync(string project, string version, CancellationToken cancellationToken) =>
+        RunAsync("pack", project, cancellationToken, $"PackageVersion={version}", $"PackageOutputPath={Packages}");
+
+    public bool Packed(string project, string version) => File.Exists(Path.Combine(Packages, $"{project}.{version}.nupkg"));
+
+    private async Task<BuildResult> RunAsync(string command, string project, CancellationToken cancellationToken, params string[] globalProperties)
     {
         var start = new ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet")
         {
@@ -62,7 +72,7 @@ internal sealed partial class BuildFixture : IDisposable
             RedirectStandardError = true,
             WorkingDirectory = Root,
         };
-        string[] arguments = ["build", $"{project}/{project}.csproj", "-nologo", "-nodeReuse:false", "-p:UseSharedCompilation=false"];
+        string[] arguments = [command, $"{project}/{project}.csproj", "-nologo", "-nodeReuse:false", "-p:UseSharedCompilation=false"];
         foreach (var argument in arguments.Concat(globalProperties.Select(property => "-p:" + property)))
         {
             start.ArgumentList.Add(argument);
@@ -75,7 +85,7 @@ internal sealed partial class BuildFixture : IDisposable
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(_buildTimeout);
-        using var process = Process.Start(start) ?? throw new InvalidOperationException("dotnet build did not start.");
+        using var process = Process.Start(start) ?? throw new InvalidOperationException($"dotnet {command} did not start.");
         try
         {
             var output = process.StandardOutput.ReadToEndAsync(timeout.Token);
