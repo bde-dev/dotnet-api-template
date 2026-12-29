@@ -1,6 +1,7 @@
-# The in-repo build: pack the opinion packages into artifacts/, then prove the template
-# in place (every symbol compiled at once), the reference consumer under samples/ and the
-# packages' own tests under tests/ (observability, ownership and the house analysers).
+# The in-repo build: one job packs the opinion packages, the others check that one pack side
+# by side: the template in place (every symbol compiled at once), the reference consumer under
+# samples/, the packages' own tests under tests/, and the template tests shared out between
+# workers. The last job puts the workers' reports together and records the tree's proof.
 # The consumer canary (consumer.yml) is the other half: stamps from the published feed.
 name: Build
 
@@ -24,11 +25,16 @@ permissions:
   actions: read
 
 jobs:
-  template:
+  pack:
     runs-on: ubuntu-latest
-    timeout-minutes: 150
+    timeout-minutes: 30
     env:
       LAYER: ${{ (github.event_name == 'schedule' || inputs.full_layer || github.head_ref == 'renovate/patch-third-party' || contains(github.event.pull_request.labels.*.name, 'full-layer')) && 'full' || 'default' }}
+    outputs:
+      proven: ${{ steps.find.outputs.proven }}
+      layer: ${{ env.LAYER }}
+      workers: ${{ env.LAYER == 'full' && '[1, 2, 3, 4, 5]' || '[1, 2, 3]' }}
+      digests: ${{ steps.digests.outputs.digests }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -55,9 +61,42 @@ jobs:
         if: steps.find.outputs.proven == 'false'
 
       - name: Pack the opinion packages
-        id: pack
         if: steps.find.outputs.proven == 'false'
-        run: scripts/pack.sh
+        run: scripts/pack.sh out/build
+
+      - name: The digest of every file packed, which each job holds its download to
+        id: digests
+        if: steps.find.outputs.proven == 'false'
+        run: |
+          digests="$(scripts/packed-digests.sh write out/build)"
+          echo "digests=$digests" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: steps.find.outputs.proven == 'false'
+        with:
+          overwrite: true
+          name: build-pack
+          path: |
+            out/build/*.nupkg
+            artifacts/version.props
+          if-no-files-found: error
+
+  applications:
+    needs: pack
+    if: needs.pack.outputs.proven == 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ inputs.ref }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: ./.github/actions/this-pack
+        id: pack
+        with:
+          digests: ${{ needs.pack.outputs.digests }}
 
       - name: The .NET major is the one mise names
         if: ${{ !cancelled() && steps.pack.outcome == 'success' }}
@@ -70,10 +109,6 @@ jobs:
       - name: The stamped-CI break check leaves the stamp it seeds as it found it
         if: ${{ !cancelled() && steps.pack.outcome == 'success' }}
         run: bash tests/scripts/check-stamped-ci-restores.sh
-
-      - name: Proofs, candidates, the release gate and Auto release hold to their rules
-        if: ${{ !cancelled() && steps.pack.outcome == 'success' }}
-        run: bash tests/scripts/release-flow.sh
 
       - name: The in-place template builds with warnings as errors, is format-clean and passes its tests
         if: ${{ !cancelled() && steps.pack.outcome == 'success' }}
@@ -91,9 +126,72 @@ jobs:
           dotnet format --verify-no-changes --no-restore
           dotnet test --solution Todo.slnx --no-build
 
+  release-flow:
+    needs: pack
+    if: needs.pack.outputs.proven == 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ inputs.ref }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: ./.github/actions/this-pack
+        id: pack
+        with:
+          digests: ${{ needs.pack.outputs.digests }}
+
+      - name: Proofs, shards, candidates, the release gate and Auto release hold to their rules
+        if: ${{ !cancelled() && steps.pack.outcome == 'success' }}
+        run: bash tests/scripts/release-flow.sh
+
+  observability:
+    needs: pack
+    if: needs.pack.outputs.proven == 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ inputs.ref }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: ./.github/actions/this-pack
+        id: pack
+        with:
+          digests: ${{ needs.pack.outputs.digests }}
+
       - name: The observability tests build with warnings as errors, are format-clean and pass
         if: ${{ !cancelled() && steps.pack.outcome == 'success' }}
         working-directory: tests/BdeDev.Observability.Tests
+        run: |
+          dotnet build -warnaserror
+          dotnet format --verify-no-changes --no-restore
+          dotnet test --no-build
+
+  analysers:
+    needs: pack
+    if: needs.pack.outputs.proven == 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ inputs.ref }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: ./.github/actions/this-pack
+        id: pack
+        with:
+          digests: ${{ needs.pack.outputs.digests }}
+
+      - name: The analyser tests build with warnings as errors, are format-clean and pass
+        if: ${{ !cancelled() && steps.pack.outcome == 'success' }}
+        working-directory: tests/BdeDev.Build.Analyzers.Tests
         run: |
           dotnet build -warnaserror
           dotnet format --verify-no-changes --no-restore
@@ -107,61 +205,113 @@ jobs:
           dotnet format --verify-no-changes --no-restore
           dotnet test --no-build
 
-      - name: The analyser tests build with warnings as errors, are format-clean and pass
+      - name: The template tests build with warnings as errors and are format-clean
         if: ${{ !cancelled() && steps.pack.outcome == 'success' }}
-        working-directory: tests/BdeDev.Build.Analyzers.Tests
+        working-directory: tests/BdeDev.Templates.Tests
         run: |
           dotnet build -warnaserror
           dotnet format --verify-no-changes --no-restore
-          dotnet test --no-build
+
+  template-tests:
+    needs: pack
+    if: needs.pack.outputs.proven == 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        worker: ${{ fromJSON(needs.pack.outputs.workers) }}
+    defaults:
+      run:
+        working-directory: tests/BdeDev.Templates.Tests
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ inputs.ref }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: ./.github/actions/this-pack
+        with:
+          digests: ${{ needs.pack.outputs.digests }}
 
       - name: Build the template tests (warnings are errors)
-        id: template-tests-build
-        if: ${{ !cancelled() && steps.pack.outcome == 'success' }}
-        working-directory: tests/BdeDev.Templates.Tests
         run: dotnet build -warnaserror
 
-      - name: Format the template tests
-        if: ${{ !cancelled() && steps.template-tests-build.outcome == 'success' }}
-        working-directory: tests/BdeDev.Templates.Tests
-        run: dotnet format --verify-no-changes --no-restore
-
-      - name: Every supported combination stamped from the pack, with each stamp's CI and the project names in the full layer
-        id: template-tests
-        if: ${{ !cancelled() && steps.template-tests-build.outcome == 'success' }}
-        working-directory: tests/BdeDev.Templates.Tests
-        env:
-          BDEDEV_TEMPLATE_TESTS_FULL: ${{ env.LAYER == 'full' }}
-        run: dotnet test --no-build -- --report-xunit-trx --report-xunit-trx-filename template-tests.trx
-
-      - name: The cases this tree's template tests define, and those marked full-layer-only
-        if: ${{ !cancelled() && steps.template-tests.outcome != 'skipped' }}
-        working-directory: tests/BdeDev.Templates.Tests
+      - name: The cases this tree's template tests define, those marked full-layer-only, and this worker's share
         run: |
+          mkdir -p TestResults
           dotnet test --no-build --list-tests > TestResults/cases.txt
           dotnet test --no-build --list-tests -- --filter-trait Layer=Full > TestResults/full-layer-cases.txt
+          ../../scripts/shards.sh assign TestResults/cases.txt "$WORKER" "$WORKERS" > TestResults/assigned.txt
+        env:
+          WORKER: ${{ matrix.worker }}
+          WORKERS: ${{ strategy.job-total }}
 
-      - name: The template tests' report, with each case's duration, and the cases the tree defines
+      - name: This worker's share of every supported combination stamped from the pack, with each stamp's CI and the project names in the full layer
+        id: template-tests
+        env:
+          BDEDEV_TEMPLATE_TESTS_FULL: ${{ needs.pack.outputs.layer == 'full' }}
+          BDEDEV_TEMPLATE_TESTS_CASES: ${{ github.workspace }}/tests/BdeDev.Templates.Tests/TestResults/assigned.txt
+        run: dotnet test --no-build -- --report-xunit-trx --report-xunit-trx-filename template-tests.trx
+
+      - name: This worker's report, with the cases the tree defines
         if: ${{ !cancelled() && steps.template-tests.outcome != 'skipped' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           overwrite: true
-          name: template-tests
+          name: template-tests-${{ matrix.worker }}
           path: |
             tests/BdeDev.Templates.Tests/TestResults/template-tests.trx
             tests/BdeDev.Templates.Tests/TestResults/cases.txt
             tests/BdeDev.Templates.Tests/TestResults/full-layer-cases.txt
           if-no-files-found: error
 
-      - name: The tree's proof, recorded only when every step passed and the report holds every case this tree's template tests define
-        id: record
-        if: steps.find.outputs.proven == 'false'
+  proof:
+    needs: [pack, applications, release-flow, observability, analysers, template-tests]
+    if: ${{ !cancelled() && needs.pack.result == 'success' && needs.pack.outputs.proven == 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: template-tests-*
+          path: reports
+
+      - name: One report, each case from the worker it was given to
+        env:
+          WORKERS: ${{ needs.pack.outputs.workers }}
+        run: scripts/shards.sh merge reports "$(jq length <<<"$WORKERS")" template-tests
+
+      - name: The template tests' report, with each case's duration, and the cases the tree defines
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          overwrite: true
+          name: template-tests
+          path: template-tests/
+          if-no-files-found: error
+
+      - name: Every job of this Build passed
+        env:
+          RESULTS: ${{ toJSON(needs) }}
         run: |
-          name="$(scripts/proof.sh record tests/BdeDev.Templates.Tests/TestResults "$LAYER" proof-output)"
+          red="$(jq -r 'to_entries[] | select(.value.result != "success") | "\(.key): \(.value.result)"' <<<"$RESULTS")"
+          [[ -z "$red" ]] || { echo "no proof is recorded, because not every job passed: $red" >&2; exit 1; }
+
+      - name: The tree's proof, recorded only when every job passed and the report holds every case this tree's template tests define
+        id: record
+        env:
+          LAYER: ${{ needs.pack.outputs.layer }}
+        run: |
+          name="$(scripts/proof.sh record template-tests "$LAYER" proof-output)"
           echo "name=$name" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        if: steps.find.outputs.proven == 'false'
         with:
           overwrite: true
           name: ${{ steps.record.outputs.name }}

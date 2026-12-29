@@ -329,15 +329,15 @@ changed, stamp the new version beside your project with the same name and symbol
     `BdeDev.Messaging` references it.
   - `BdeDev.Testing*`: fixtures for the host, Postgres, Valkey and JWT. Each twin references
     its base opinion package and `BdeDev.Testing`.
-- `tests/` holds the packages' own tests, which `build.yml` runs in turn after the in-place
+- `tests/` holds the packages' own tests, which `build.yml` runs beside the in-place
   template and the sample, from one pack: `BdeDev.Observability.Tests` boots real hosts
   through `ConfigureObservability` against an in-process OTLP receiver, a listener that never
   answers and a Testcontainers OpenTelemetry Collector (pinned image, read back through its
   file exporter); `BdeDev.Ownership.Tests` proves ownership against a real Postgres;
   `BdeDev.Build.Analyzers.Tests` proves each house rule both ways, in memory and through real
   builds.
-- `tests/BdeDev.Templates.Tests` proves the template pack in `artifacts/`, as the last
-  suite of `build.yml`; see [Testing the template](#testing-the-template).
+- `tests/BdeDev.Templates.Tests` proves the template pack in `artifacts/`, shared out
+  between workers in `build.yml`; see [Testing the template](#testing-the-template).
 - `samples/Todo/` is the reference consumer: a stamped project grown into a real slice,
   restored from `artifacts/` at the version of the last pack. Its pins read `$(BdeDevVersion)`
   like the template's, and its `Directory.Build.targets` supplies the property, so it is not
@@ -354,8 +354,9 @@ changed, stamp the new version beside your project with the same name and symbol
   stock Microsoft base images.
 - `scripts/proof.sh` records and finds a tree's proof, holding it to the combinations
   `scripts/template-combinations.sh` works out, `scripts/evidence.sh` reads that a
-  record came from a successful run, `scripts/packed-digests.sh` holds what one job hands
-  another to what was packed, `scripts/release-gate.sh`, `scripts/tag-still.sh`,
+  record came from a successful run, `scripts/shards.sh` shares the template tests out between
+  workers and puts their reports together, `scripts/packed-digests.sh` holds what one job hands
+  another to what was packed, `scripts/take-pack.sh` puts a Build's pack into `artifacts/`, `scripts/release-gate.sh`, `scripts/tag-still.sh`,
   `scripts/check-candidate.sh` and `scripts/feed.sh` hold a release to its rules (`feed.sh`
   reads each nuspec as XML through `scripts/NuspecRead.proj`), `scripts/release-version.sh`
   holds every version to its normalised form, `scripts/auto-release.sh` cuts and promotes
@@ -414,25 +415,46 @@ runs on:
   pull request counts from the next push, or from closing and reopening it.
 
 Every run that reaches the tests uploads the `template-tests` artifact, pass or fail: a TRX file
-holding each case's outcome and duration, and the cases the tree's test project defines and
+holding each case's outcome and duration (each worker's own report, with its output, is beside it
+as `template-tests-<worker>`), and the cases the tree's test project defines and
 those marked `Layer=Full`, each listed by `dotnet test --list-tests`.
 
-### Build is one job
+### Build packs once and checks side by side
 
-`build.yml` has one job, `template`, because a hosted job is billed by the whole minute and each
-would need its own checkout, toolchain and pack. It looks for the tree's proof first, packs
-once, and runs every suite from that pack: the pin check and the script tests, the in-place
-template, the sample, the three package suites, and the template tests. A suite runs whether or
-not the one before it passed, so one red run names everything that is broken; only a failed
-pack stops them, since there is then nothing to test. The proof is recorded last, when every
-step passed.
+`build.yml` starts with one job, `pack`. It looks for the tree's proof and, when there is none,
+packs once and uploads the packages. Every other job waits for it, installs the pinned toolchain
+and takes that pack through `.github/actions/this-pack`, whose `scripts/take-pack.sh` holds the
+download to the SHA-256 digests `pack` handed over as a job output. So every job tests the same
+bytes, and none packs its own.
+
+- `applications` runs the pin checks, the in-place template and the sample.
+- `release-flow` runs the script tests.
+- `observability` runs its package's suite.
+- `analysers` runs the analyser and ownership suites and checks the format of the template tests.
+- `template-tests` runs the template tests on several workers, three for the default layer and
+  five for the full one.
+- `proof` puts the workers' reports together and records the tree's proof.
+
+A suite runs whether or not another one passed, so one red run names everything that is broken;
+only a failed pack stops them, since there is then nothing to test.
+
+The template tests are shared out by `scripts/shards.sh`. Each worker lists the cases the test
+project defines, sorts them and takes every third (or fifth) one, starting from its own number.
+The file `BDEDEV_TEMPLATE_TESTS_CASES` names tells the test project which cases are its own; it
+reports the others as skipped, and without the variable it runs them all. Cases still run one at
+a time within a worker, and no two workers share a machine.
+
+`shards.sh merge` then takes each case's result from the one worker it was given to. It refuses
+a missing or extra worker, workers that list different cases, and a case run by a worker it was
+not given to. A case its own worker skipped or left out stays that way in the combined report,
+which `scripts/proof.sh` then refuses as it would from a single run.
 
 ### A tree is proven once
 
 A proof belongs to a tree, the hash of the files a commit holds, not to a commit or a branch,
 because a merge to `main` lands the very tree its pull request's Build tested when `main` did
-not move in between, and building that tree again proves nothing new. When every step of a Build
-passes, its last steps run `scripts/proof.sh record` on the template tests' report and
+not move in between, and building that tree again proves nothing new. When every job of a Build
+passes, its last job runs `scripts/proof.sh record` on the template tests' report and
 upload `proof-<tree>-<layer>` (`default` or `full`) holding the tree, the commit, the layer, the
 count of cases, passed and skipped, and the count of combinations built. It records nothing,
 and the Build goes red, unless the report holds exactly the cases the tree's test project
@@ -449,8 +471,7 @@ exactly that set and, in the full layer, so must those that passed the replay of
 A run that tested less than the tree asks for therefore never excuses the next one.
 
 Every Build starts by asking `scripts/proof.sh find` for a proof of its tree at its layer (a
-full proof stands for the default layer too) and, when one exists, skips every build and test
-step. A push to `main` whose tree some pull request already proved therefore costs a checkout
+full proof stands for the default layer too) and, when one exists, skips every other job. A push to `main` whose tree some pull request already proved therefore costs a checkout
 and one lookup. A branch that was behind `main` lands a tree no run tested, finds no proof and
 gets its own Build. The Monday schedule is there to catch drift from outside the tree (the SDK, nuget.org, base images), which a proof
 says nothing about once it is old. So it accepts only a full-layer proof younger than a day

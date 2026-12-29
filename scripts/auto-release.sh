@@ -29,12 +29,16 @@ non_shipping=(
   scripts/feed.sh
   scripts/NuspecRead.proj
   scripts/packed-digests.sh
+  scripts/PinScan.proj
   scripts/PinsRead.proj
   scripts/proof.sh
   scripts/publish.sh
   scripts/release-gate.sh
   scripts/release-version.sh
+  scripts/setup
+  scripts/shards.sh
   scripts/tag-still.sh
+  scripts/take-pack.sh
   scripts/template-combinations.sh
 )
 

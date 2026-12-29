@@ -293,6 +293,25 @@ no_proof_written() {
   fi
 }
 
+count_lines() {
+  sed '/^$/d' <<<"$1" | wc -l
+}
+text_check() {
+  local name="$1"
+  shift
+  if "$@"; then
+    pass "text check: $name"
+  else
+    flunk "text check: $name"
+  fi
+}
+has_all() {
+  local haystack="$1" needle
+  shift
+  for needle in "$@"; do
+    [[ "$haystack" == *"$needle"* ]] || return 1
+  done
+}
 job_block() {
   awk -v job="  $2:" '$0 == job { inside = 1; print; next } inside && /^  [A-Za-z0-9_-]+:$/ { exit } inside { print }' "$source_root/.github/workflows/$1"
 }
@@ -767,6 +786,103 @@ mv "$repo/templates" "$work/templates-aside"
 record_refused "a tree with no template at all" "templates/ holds no template" "$work/default" default
 mv "$work/templates-aside" "$repo/templates"
 
+echo "--- template tests shared out between workers"
+shard_reports() {
+  local dir="$1" layer="$2" workers="$3" worker case_name outcome share
+  rm -rf "$dir" "$work/whole"
+  report "$work/whole" "$layer"
+  for ((worker = 1; worker <= workers; worker++)); do
+    mkdir -p "$dir/template-tests-$worker"
+    cp "$work/whole/cases.txt" "$work/whole/full-layer-cases.txt" "$dir/template-tests-$worker/"
+    share="$(bash "$source_root/scripts/shards.sh" assign "$work/whole/cases.txt" "$worker" "$workers")"
+    {
+      printf '<TestRun><Results>\n'
+      for case_name in "${build_cases[@]}" "${other_cases[@]}" "${full_cases[@]}"; do
+        outcome=NotExecuted
+        if grep -qxF -- "$case_name" <<<"$share" && { [[ "$layer" == full ]] || ! grep -qxF -- "  $case_name" "$work/whole/full-layer-cases.txt"; }; then
+          outcome=Passed
+        fi
+        printf '<UnitTestResult testName="%s" outcome="%s" duration="00:00:01" startTime="2026-01-01T00:00:00">\n<Output>x</Output></UnitTestResult>\n' "${case_name//\"/"&quot;"}" "$outcome"
+      done
+      printf '</Results></TestRun>\n'
+    } > "$dir/template-tests-$worker/template-tests.trx"
+  done
+}
+merge_shards() { bash "$source_root/scripts/shards.sh" merge "$work/shards" "$1" "$work/merged"; }
+merge_refused() {
+  rm -rf "$work/merged"
+  expect "$1: merge exits 1" 1 "$2" merge_shards "$3"
+  text_check "$1: no report is written" test ! -e "$work/merged"
+}
+shard_reports "$work/shards" full 3
+same "three workers' shares are the whole list, each case once" \
+  "$(for worker in 1 2 3; do bash "$source_root/scripts/shards.sh" assign "$work/whole/cases.txt" "$worker" 3; done | sort)" \
+  "$(printf '%s\n' "${build_cases[@]}" "${other_cases[@]}" "${full_cases[@]}" | sort)"
+expect "three full-layer workers' reports are put together" 0 "10 cases from 3 worker(s)" merge_shards 3
+expect "and that report earns a full-layer proof" 0 "proof-$tree-full" bash -c "cd '$repo' && scripts/proof.sh record '$work/merged' full '$work/proof-out'"
+same "each case of the report keeps its duration" "$(grep -c 'duration="00:00:01"' "$work/merged/template-tests.trx")" 10
+shard_reports "$work/shards" default 3
+rm -rf "$work/merged"
+expect "three default-layer workers' reports are put together" 0 "10 cases from 3 worker(s)" merge_shards 3
+expect "and that report earns a default-layer proof" 0 "proof-$tree-default" bash -c "cd '$repo' && scripts/proof.sh record '$work/merged' default '$work/proof-out'"
+record_refused "that default report read as full" "skipped 5 of 10" "$work/merged" full
+shard_reports "$work/shards" full 3
+rm -r "$work/shards/template-tests-2"
+merge_refused "a worker that left no report" "3 worker(s) ran and" 3
+shard_reports "$work/shards" full 3
+merge_refused "a report from a worker beyond the count" "2 worker(s) ran and" 2
+shard_reports "$work/shards" full 3
+rm "$work/shards/template-tests-3/template-tests.trx"
+merge_refused "a worker whose report has no results file" "worker 3 left no template-tests.trx" 3
+shard_reports "$work/shards" full 3
+cp "$work/shards/template-tests-1/template-tests.trx" "$work/shards/template-tests-2/template-tests.trx"
+merge_refused "one worker's results handed in twice" "worker 2 ran cases that are another worker's" 3
+shard_reports "$work/shards" full 3
+printf '  Acme.OnlyWorkerThreeListsThis\n' >> "$work/shards/template-tests-3/cases.txt"
+merge_refused "workers that list different cases" "worker 3 and worker 1 list different cases in cases.txt" 3
+shard_reports "$work/shards" full 3
+sed -i 's/outcome="Passed"/outcome="NotExecuted"/' "$work/shards/template-tests-2/template-tests.trx"
+rm -rf "$work/merged"
+expect "a worker that skipped its own share is still put together" 0 "10 cases from 3 worker(s)" merge_shards 3
+record_refused "and its skipped cases earn no proof" "a full-layer run skipped" "$work/merged" full
+shard_reports "$work/shards" full 3
+sed -i '/outcome="Passed"/d' "$work/shards/template-tests-2/template-tests.trx"
+rm -rf "$work/merged"
+expect "a worker whose results leave its share out is still put together" 0 "cases from 3 worker(s)" merge_shards 3
+record_refused "and the cases it left out earn no proof" "cases this tree's test project defines are not in the report" "$work/merged" full
+shard_reports "$work/shards" full 3
+sed -i 's/outcome="Passed"/outcome="Failed"/' "$work/shards/template-tests-2/template-tests.trx"
+rm -rf "$work/merged"
+expect "a red worker's report is still put together, so the failures can be read" 0 "10 cases from 3 worker(s)" merge_shards 3
+record_refused "and its failures earn no proof" "neither passed nor were skipped" "$work/merged" full
+expect "a worker outside the count has no share" 1 "there is no worker 4 of 3" bash "$source_root/scripts/shards.sh" assign "$work/whole/cases.txt" 4 3
+printf 'Discovered 0 tests\n' > "$work/no-cases.txt"
+expect "an empty list of cases is refused, not shared out as nothing" 1 "lists no test case" bash "$source_root/scripts/shards.sh" assign "$work/no-cases.txt" 1 3
+
+echo "--- the pack each job of a Build takes"
+taker="$work/taker"
+mkdir -p "$taker/scripts" "$work/downloaded/out/build" "$work/downloaded/artifacts"
+cp "$source_root/scripts/take-pack.sh" "$source_root/scripts/packed-digests.sh" "$taker/scripts/"
+echo templates > "$work/downloaded/out/build/BdeDev.Templates.0.1.1.nupkg"
+echo opinion > "$work/downloaded/out/build/BdeDev.Opinion.0.1.1.nupkg"
+printf '<Project>\n  <PropertyGroup>\n    <BdeDevVersion>0.1.1</BdeDevVersion>\n  </PropertyGroup>\n</Project>\n' > "$work/downloaded/artifacts/version.props"
+build_digests="$(bash "$source_root/scripts/packed-digests.sh" write "$work/downloaded/out/build")"
+take() { expect "$1" "$2" "$3" bash "$taker/scripts/take-pack.sh" "$work/downloaded" "$build_digests"; }
+mkdir -p "$taker/artifacts"
+echo stale > "$taker/artifacts/BdeDev.Opinion.0.0.9.nupkg"
+take "a job takes the pack its Build made" 0 "holds this Build's pack, 0.1.1"
+same "its artifacts folder then holds that pack and nothing older" "$(cd "$taker/artifacts" && find . -type f | sort | paste -sd' ' -)" \
+  "./BdeDev.Opinion.0.1.1.nupkg ./BdeDev.Templates.0.1.1.nupkg ./version.props"
+rm -rf "$taker/artifacts"
+echo more >> "$work/downloaded/out/build/BdeDev.Opinion.0.1.1.nupkg"
+take "a package that changed on the way is refused" 1 "BdeDev.Opinion.0.1.1.nupkg is not the file that was packed"
+text_check "and nothing of it is taken" test ! -e "$taker/artifacts"
+echo opinion > "$work/downloaded/out/build/BdeDev.Opinion.0.1.1.nupkg"
+sed -i 's/0\.1\.1/0.1.2/' "$work/downloaded/artifacts/version.props"
+take "a version that is not the pack's is refused" 1 "version.props says '0.1.2'"
+rm "$work/downloaded/artifacts/version.props"
+take "a pack with no version is refused" 1 "holds no artifacts/version.props"
+
 echo "--- the combinations a template.json produces"
 combinations_of() {
   bash "$source_root/scripts/template-combinations.sh" "$1"
@@ -1091,25 +1207,6 @@ mkdir -p "$work/handed-nothing"
 expect "an empty folder has no digests to hand over" 1 "is empty" bash "$source_root/scripts/packed-digests.sh" write "$work/handed-nothing"
 
 echo "--- the workflows, read as text"
-count_lines() {
-  sed '/^$/d' <<<"$1" | wc -l
-}
-text_check() {
-  local name="$1"
-  shift
-  if "$@"; then
-    pass "text check: $name"
-  else
-    flunk "text check: $name"
-  fi
-}
-has_all() {
-  local haystack="$1" needle
-  shift
-  for needle in "$@"; do
-    [[ "$haystack" == *"$needle"* ]] || return 1
-  done
-}
 workflow="$source_root/.github/workflows"
 text_check "release.yml's canary job's if: names !cancelled() and a successful publish" \
   has_all "$(job_block release.yml canary)" '!cancelled()' "needs.publish.result == 'success'"
@@ -1168,7 +1265,7 @@ text_check "the packages' artifact is named for its version on both sides, since
   test "$(grep -cF "$artifact_name" "$workflow/release.yml")" = 2
 same "text check: scripts/NuspecRead.proj, which publish runs, names no SDK, import, target file or package" \
   "$(grep -niE 'Sdk=|<Sdk|<Import|PackageReference|UsingTask|<Exec' "$source_root/scripts/NuspecRead.proj" || true)" ""
-for script in packed-digests template-combinations; do
+for script in packed-digests template-combinations shards take-pack; do
   text_check "a change to scripts/$script.sh alone starts no automatic release, in the script and in the workflow" \
     test "$(cat "$source_root/scripts/auto-release.sh" "$workflow/auto-release.yml" | grep -cE "^ +(- \")?scripts/$script\.sh\"?$")" = 2
 done
@@ -1398,31 +1495,51 @@ expect "an image that cannot be inspected fails the check" 1 "could not inspect 
 expect "a docker run that exits 125 fails the check" 1 "docker run exited 125" env DOCKER_RUN_STATUS=125 bash "$source_root/scripts/canary-image-agent-files.sh" probe:ci
 expect "an image whose find prints an agent file fails the check" 1 "carries agent files" env DOCKER_RUN_OUTPUT=/app/AGENTS.md bash "$source_root/scripts/canary-image-agent-files.sh" probe:ci
 
-echo "--- Build is one job, and its lanes match Renovate's"
-same "text check: build.yml's only job is template" \
-  "$(awk '/^jobs:$/ { inside = 1; next } inside && /^  [A-Za-z0-9_-]+:$/ { print $1 }' "$workflow/build.yml")" "template:"
+echo "--- Build packs once, checks in parallel and proves once, and its lanes match Renovate's"
+build_jobs="$(awk '/^jobs:$/ { inside = 1; next } inside && /^  [A-Za-z0-9_-]+:$/ { sub(/:$/, "", $1); print $1 }' "$workflow/build.yml" | paste -sd' ' -)"
+same "text check: build.yml's jobs are the pack, the checks beside each other and the proof" "$build_jobs" \
+  "pack applications release-flow observability analysers template-tests proof"
 same "text check: build.yml runs scripts/pack.sh once" "$(grep -c 'scripts/pack.sh' "$workflow/build.yml")" 1
-build_order="$(grep -oE 'scripts/proof.sh find|scripts/pack.sh|scripts/check-pins.sh|check-stamped-ci-restores.sh|release-flow.sh|working-directory: [A-Za-z./]+|scripts/proof.sh record' "$workflow/build.yml" | sed 's/^working-directory: //' | uniq | paste -sd' ' -)"
-same "text check: build.yml looks for the proof, packs, runs each suite in order and records the proof last" "$build_order" \
-  "scripts/proof.sh find scripts/pack.sh scripts/check-pins.sh check-stamped-ci-restores.sh release-flow.sh templates/WebApi samples/Todo tests/BdeDev.Observability.Tests tests/BdeDev.Ownership.Tests tests/BdeDev.Build.Analyzers.Tests tests/BdeDev.Templates.Tests scripts/proof.sh record"
-build_steps="$(awk '
-  /^      - / { if (step != "") print step; step = $0; next }
-  { step = step " " $0 }
-  END { print step }
-' "$workflow/build.yml")"
-suites="$(grep -E 'run: .*(scripts/check-|tests/scripts/|dotnet (build|format|test))' <<<"$build_steps")"
-same "text check: build.yml has thirteen steps that check, build, test or list the cases" "$(count_lines "$suites")" 13
-same "text check: each of them reports whatever failed before it, so its if: names !cancelled()" "$(grep -vF "if: \${{ !cancelled() && " <<<"$suites" || true)" ""
+same "text check: only the pack job packs" "$(grep -c 'scripts/pack.sh' <<<"$(job_block build.yml pack)")" 1
+same "text check: the pack job looks for the proof before it packs" \
+  "$(grep -oE 'scripts/proof.sh find|scripts/pack.sh' "$workflow/build.yml" | paste -sd' ' -)" "scripts/proof.sh find scripts/pack.sh"
+same "text check: every step of the pack job after the lookup runs only when the tree is unproven" \
+  "$(job_block build.yml pack | awk '/^      - / { if (step != "") print step; step = $0; next } { step = step " " $0 } END { print step }' | tail -n +4 | grep -vF "if: steps.find.outputs.proven == 'false'" || true)" ""
+checks="applications release-flow observability analysers template-tests"
+for check in $checks; do
+  block="$(job_block build.yml "$check")"
+  text_check "$check waits for the pack alone, runs only on an unproven tree and holds its packages to the pack's digests" \
+    has_all "$block" "    needs: pack" "    if: needs.pack.outputs.proven == 'false'" "uses: ./.github/actions/this-pack" "digests: \${{ needs.pack.outputs.digests }}"
+done
+same "text check: a job that uses packages takes them only through take-pack.sh, which checks their digests first" \
+  "$(grep -oE 'actions/toolchain|actions/download-artifact|scripts/take-pack.sh' "$source_root/.github/actions/this-pack/action.yml" | paste -sd' ' -) $(grep -oE 'packed-digests.sh check|cp ' "$source_root/scripts/take-pack.sh" | paste -sd' ' -)" \
+  "actions/toolchain actions/download-artifact scripts/take-pack.sh packed-digests.sh check cp "
+suites=""
+for check in applications release-flow observability analysers; do
+  suites+="$(job_block build.yml "$check" | awk '/^      - / { if (step != "") print step; step = $0; next } { step = step " " $0 } END { print step }' | grep -E 'run: .*(scripts/check-|tests/scripts/|dotnet (build|format|test))')"$'\n'
+done
+suites="$(sed '/^$/d' <<<"$suites")"
+same "text check: build.yml's check jobs have ten steps that check, build or test" "$(count_lines "$suites")" 10
+same "text check: each of them reports whatever failed before it in its job, so its if: names !cancelled()" "$(grep -vF "if: \${{ !cancelled() && " <<<"$suites" || true)" ""
+same "text check: build.yml runs each suite in one job" \
+  "$(grep -oE 'check-dotnet-major.sh|check-pins.sh|check-stamped-ci-restores.sh|release-flow.sh|working-directory: [A-Za-z./]+' "$workflow/build.yml" | sed 's/^working-directory: //' | paste -sd' ' -)" \
+  "check-dotnet-major.sh check-pins.sh check-stamped-ci-restores.sh templates/WebApi samples/Todo release-flow.sh tests/BdeDev.Observability.Tests tests/BdeDev.Build.Analyzers.Tests tests/BdeDev.Ownership.Tests tests/BdeDev.Templates.Tests tests/BdeDev.Templates.Tests"
+workers_job="$(job_block build.yml template-tests)"
+text_check "one red worker stops no other, and each runs the share shards.sh gives it" \
+  has_all "$workers_job" "fail-fast: false" "WORKERS: \${{ strategy.job-total }}" "shards.sh assign TestResults/cases.txt \"\$WORKER\" \"\$WORKERS\" > TestResults/assigned.txt" "BDEDEV_TEMPLATE_TESTS_CASES: \${{ github.workspace }}/tests/BdeDev.Templates.Tests/TestResults/assigned.txt"
 patch_branch="$(jq -r '(if .separateMinorPatch then "patch-" else "" end) + (.packageRules[] | select(.matchUpdateTypes == ["patch"]) | .groupName | ascii_downcase | gsub("[^a-z0-9]+"; "-"))' "$source_root/renovate.json")"
 layer_rule="$(grep -E '^      LAYER: ' "$workflow/build.yml")"
 text_check "build.yml runs the full layer for the branch Renovate gives renovate.json's patch group" \
   has_all "$layer_rule" "github.head_ref == 'renovate/$patch_branch'"
 text_check "build.yml runs the full layer on the schedule, for a caller that asks and for the label full-layer" \
   has_all "$layer_rule" "github.event_name == 'schedule'" "inputs.full_layer" "contains(github.event.pull_request.labels.*.name, 'full-layer')"
-proof_steps="$(grep -E 'scripts/proof.sh record|path: proof-output/' <<<"$build_steps")"
-same "text check: build.yml records the proof in one step and uploads it in another" "$(count_lines "$proof_steps")" 2
-same "text check: neither names a status function, so a red run records no proof" \
-  "$(grep -E '(always|cancelled|failure|success) *\(|continue-on-error' <<<"$proof_steps" || true)" ""
+proof_job="$(job_block build.yml proof)"
+text_check "the proof job waits for every other job" grep -qxF "    needs: [${build_jobs// proof/}]" <<<"$(sed '/needs:/s/, / /g' <<<"$proof_job")"
+same "text check: the proof job puts the reports together, checks every job passed, then records" \
+  "$(grep -oE 'shards.sh merge|select\(.value.result != "success"\)|proof.sh record|path: proof-output/' <<<"$proof_job" | paste -sd' ' -)" \
+  "shards.sh merge select(.value.result != \"success\") proof.sh record path: proof-output/"
+same "text check: no step of the proof job has a condition, so a red one stops the proof" "$(grep -E '^        if:|continue-on-error' <<<"$proof_job" || true)" ""
+same "text check: no other job records or uploads a proof" "$(grep -cE 'scripts/proof.sh record|path: proof-output/' "$workflow/build.yml")" 2
 text_check "build.yml's scheduled lookup takes only a proof younger than a day" \
   grep -qF "[[ \"\$GITHUB_EVENT_NAME\" != schedule ]] || age=(--younger-than-days 1)" "$workflow/build.yml"
 
