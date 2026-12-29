@@ -82,6 +82,7 @@ if [[ "${1:-} ${2:-}" == "new bde-webapi" ]]; then
 fi
 if [[ "${1:-} ${2:-}" == "new install" ]]; then
   cp nuget.config "$INSTALL_RECORD"
+  [[ -n "${GITHUB_TOKEN:-}" ]] || { echo "401 (Unauthorized): the feed was asked with no token" >&2; exit 103; }
   [[ -z "${INSTALL_FAILS:-}" ]] || { echo "the feed refused the install" >&2; exit 103; }
   wanted="${3#*::}"
   [[ "$wanted" != "$3" ]] || wanted=9.9.9
@@ -625,6 +626,11 @@ run_fixture 601 .github/workflows/release.yml failure 0000 1 .github/workflows/b
 expect "a proof from a run that did not succeed does not count" 1 "not a successful run" bash -c "cd '$repo' && scripts/proof.sh find full"
 run_fixture 601 .github/workflows/build.yml success 0000 2
 expect "a proof from a run whose head repository is not this repository does not count" 1 "not a successful run" bash -c "cd '$repo' && scripts/proof.sh find full"
+expect "nor does it when the lookup may take the run it is asked from" 1 "not a successful run" \
+  env GITHUB_RUN_ID=601 bash -c "cd '$repo' && scripts/proof.sh find full --or-this-run"
+jq '.head_repository = null' "$(fixture_path "repos/$repo_slug/actions/runs/601")" > "$work/deleted-fork.json"
+fixture "repos/$repo_slug/actions/runs/601" < "$work/deleted-fork.json"
+expect "a proof from a fork deleted since, whose run names no head repository, does not count" 1 "not a successful run" bash -c "cd '$repo' && scripts/proof.sh find full"
 run_fixture 601 .github/workflows/elsewhere.yml success
 expect "a proof uploaded by another workflow does not count" 1 "not a successful run" bash -c "cd '$repo' && scripts/proof.sh find full"
 artifact_fixture "proof-$tree-full"
@@ -730,6 +736,9 @@ record_refused() {
 record_refused "a default run read as full" "skipped 5 of 10" "$work/default" full
 report "$work/partial" full EachSeededBreak
 record_refused "a report missing one case the tree's test project defines, every combination present" "1 of the 10 cases this tree's test project defines are not in the report" "$work/partial" full
+report "$work/ran-full-only" default
+sed -i '/EachSeededBreakTurnsTheDefaultStampsCiRed/s/outcome="NotExecuted"/outcome="Passed"/' "$work/ran-full-only/template-tests.trx"
+record_refused "a default run that ran a case marked full-layer-only" "skips every case marked full-layer-only, and it ran these: BdeDev.Templates.Tests.WebApiExecutionTests.EachSeededBreakTurnsTheDefaultStampsCiRed" "$work/ran-full-only" default
 report "$work/skipped-other" default
 sed -i 's/\(AJwtStampStartsOnTheVariablesItsOwnComposeFilePasses[^>]*outcome="\)Passed/\1NotExecuted/' "$work/skipped-other/template-tests.trx"
 record_refused "a default run that skipped a case not marked full-layer-only" "may skip only the cases marked full-layer-only" "$work/skipped-other" default
@@ -869,7 +878,9 @@ build_digests="$(bash "$source_root/scripts/packed-digests.sh" write "$work/down
 take() { expect "$1" "$2" "$3" bash "$taker/scripts/take-pack.sh" "$work/downloaded" "$build_digests"; }
 mkdir -p "$taker/artifacts"
 echo stale > "$taker/artifacts/BdeDev.Opinion.0.0.9.nupkg"
+mkdir -p "$taker/obj/packages/bdedev.opinion/0.1.1" "$taker/obj/packages/third.party/1.0.0"
 take "a job takes the pack its Build made" 0 "holds this Build's pack, 0.1.1"
+same "and drops the BdeDev.* packages restored from an earlier pack, and no other" "$(ls "$taker/obj/packages")" "third.party"
 same "its artifacts folder then holds that pack and nothing older" "$(cd "$taker/artifacts" && find . -type f | sort | paste -sd' ' -)" \
   "./BdeDev.Opinion.0.1.1.nupkg ./BdeDev.Templates.0.1.1.nupkg ./version.props"
 same "and its version is the template pack's" "$(grep -c '<BdeDevVersion>0.1.1</BdeDevVersion>' "$taker/artifacts/version.props")" 1
@@ -1137,16 +1148,18 @@ odd_entry() {
     encoded) echo other > "$dir/lib/net11.0/BdeDev%2EOpinion.dll" && (cd "$dir" && zip -qD "$package" lib/net11.0/BdeDev%2EOpinion.dll) ;;
     link) ln -s BdeDev.Opinion.dll "$dir/lib/net11.0/Linked.dll" && (cd "$dir" && zip -qyD "$package" lib/net11.0/Linked.dll) ;;
     folder) (cd "$dir" && zip -q "$package" lib/) ;;
+    control) echo other > "$dir/lib/net11.0/BdeDev.Opinion"$'\x01'".dll" && (cd "$dir" && zip -qD "$package" "lib/net11.0/BdeDev.Opinion"$'\x01'".dll") ;;
     climbing) echo other > "$dir/lib/outside" && (cd "$dir/lib/net11.0" && zip -qD "$package" ../outside) ;;
   esac
 }
-for kind in twice case encoded link folder climbing; do
+for kind in twice case encoded link folder control climbing; do
   case "$kind" in
     twice) what="a path held twice" says="holds the same path more than once: lib/net11.0/bdedev.opinion.dll" ;;
     case) what="two paths that differ only in case" says="holds the same path more than once" ;;
     encoded) what="two paths that differ only in percent encoding" says="holds the same path more than once" ;;
     link) what="a link" says="holds an entry that is not a plain file" ;;
     folder) what="a folder entry" says="holds an entry that is not a plain file" ;;
+    control) what="two paths that unpack to one file" says="entries and unpacks to" ;;
     climbing) what="a path that climbs out of the package" says="holds a path that is not in its plain form" ;;
   esac
   fresh
@@ -1317,6 +1330,59 @@ same "text check: a version whose commit changed under it is never taken: Renova
   "$(jq -c '[.packageRules[] | select((.matchUpdateTypes // []) | index("digest"))]' "$source_root/renovate.json")" \
   '[{"matchManagers":["github-actions"],"matchUpdateTypes":["digest"],"enabled":false}]'
 
+echo "--- the version a tag gives a pack, and two checkouts at one version"
+shared_packages="$work/shared-packages"
+real_checkout() {
+  local dir="$work/$1" project
+  mkdir -p "$dir/scripts" "$dir/samples/App" "$dir/packages/BdeDev.Build" "$dir/packages/BdeDev.Opinion"
+  cp "$source_root"/scripts/{pack,version,version-props}.sh "$dir/scripts/"
+  cp "$source_root"/{BdeDevVersion.props,Directory.Build.props,nuget.config,LICENSE,.gitignore} "$dir/"
+  cp "$source_root"/samples/Todo/{Directory.Build.targets,nuget.config} "$dir/samples/App/"
+  printf '<Project />\n' > "$dir/samples/App/Directory.Build.props"
+  for project in packages/BdeDev.Build/BdeDev.Build packages/BdeDev.Opinion/BdeDev.Opinion BdeDev.Templates; do
+    printf '<Project Sdk="Microsoft.NET.Sdk">\n  <PropertyGroup>\n    <TargetFramework>net11.0</TargetFramework>\n    <EnableDefaultItems>false</EnableDefaultItems>\n  </PropertyGroup>\n  <ItemGroup>\n    <None Include="opinion.txt" Pack="true" PackagePath="/" />\n  </ItemGroup>\n</Project>\n' > "$dir/$project.csproj"
+    echo "$1" > "$(dirname "$dir/$project")/opinion.txt"
+  done
+  printf '<Project Sdk="Microsoft.NET.Sdk">\n  <PropertyGroup>\n    <TargetFramework>net11.0</TargetFramework>\n  </PropertyGroup>\n  <ItemGroup>\n    <PackageReference Include="BdeDev.Opinion" Version="$(BdeDevVersion)" />\n  </ItemGroup>\n</Project>\n' > "$dir/samples/App/App.csproj"
+  git init --quiet --initial-branch=main "$dir"
+  git -C "$dir" config user.email dev@example.com
+  git -C "$dir" config user.name dev
+  git -C "$dir" add -A
+  git -C "$dir" commit --quiet -m start
+}
+in_checkout() {
+  local dir="$work/$1"
+  shift
+  (cd "$dir" && env NUGET_PACKAGES="$shared_packages" MSBUILDDISABLENODEREUSE=1 "$@")
+}
+restored_opinion() {
+  local folder
+  in_checkout "$1" dotnet restore samples/App/App.csproj -nologo > "$work/restore.log" 2>&1 || { cat "$work/restore.log"; return; }
+  folder="$(jq -r '.packageFolders | keys[0]' "$work/$1/samples/App/obj/project.assets.json")"
+  cat "${folder%/}"/bdedev.opinion/9.9.9/opinion.txt
+}
+real_checkout first
+expect "a project built before anything is packed stops and names the script that packs" 1 "Run scripts/pack.sh" \
+  in_checkout first dotnet build samples/App/App.csproj -nologo
+expect "a package packed on its own before that stops the same way" 1 "Run scripts/pack.sh" \
+  in_checkout first dotnet pack packages/BdeDev.Opinion/BdeDev.Opinion.csproj -nologo
+git -C "$work/first" tag v9.9.9-rc.1
+expect "a pack on a commit tagged v9.9.9-rc.1 is that version" 0 "pack: 9.9.9-rc.1" in_checkout first scripts/pack.sh
+git -C "$work/first" tag v9.9.9
+expect "with v9.9.9 on the same commit, a pack that names no tag is 9.9.9" 0 "BdeDev.Opinion.9.9.9.nupkg" in_checkout first scripts/pack.sh
+expect "and one that names v9.9.9-rc.1 is still 9.9.9-rc.1" 0 "pack: 9.9.9-rc.1" in_checkout first scripts/pack.sh out/candidate v9.9.9-rc.1
+same "every package of it, and nothing else, is at that version" "$(cd "$work/first/out/candidate" && printf '%s\n' * | paste -sd' ' -)" \
+  "BdeDev.Build.9.9.9-rc.1.nupkg BdeDev.Opinion.9.9.9-rc.1.nupkg BdeDev.Templates.9.9.9-rc.1.nupkg"
+real_checkout second
+git -C "$work/second" tag v9.9.9
+expect "one checkout packs 9.9.9" 0 "pack: 9.9.9" in_checkout first scripts/pack.sh
+expect "a second one packs other contents at the same version" 0 "pack: 9.9.9" in_checkout second scripts/pack.sh
+same "the second checkout restores the package it packed" "$(restored_opinion second)" second
+same "and the first one its own, though both name the same NuGet packages folder" "$(restored_opinion first)" first
+echo repacked > "$work/first/packages/BdeDev.Opinion/opinion.txt"
+expect "a changed package is packed again at the same version" 0 "pack: 9.9.9" in_checkout first scripts/pack.sh
+same "and is what the next restore takes" "$(restored_opinion first)" repacked
+
 echo "--- what a stranger is given"
 fence='```'
 readme_block() {
@@ -1399,6 +1465,10 @@ if [[ -f "$INSTALL_RECORD" ]] && grep -q '<clear />' "$INSTALL_RECORD" && [[ "$(
 else
   flunk "the config in the stubbed install's folder does not clear sources and add only the feed"
 fi
+expect "a feed address that holds XML's own characters is installed from" 0 "installed pack: 0.1.1-rc.1" \
+  env CANARY_FEED='https://feed.example/index.json?a=1&b="2"<3>' bash "$source_root/scripts/canary-install.sh" 0.1.1-rc.1
+same "and is written into the config escaped, so the config stays XML and names that address" "$(grep -o 'key="feed" value="[^ ]*"' "$INSTALL_RECORD")" \
+  'key="feed" value="https://feed.example/index.json?a=1&amp;b=&quot;2&quot;&lt;3&gt;"'
 expect "the canary refuses a version that is not in normalised form" 1 "normalised form" bash "$source_root/scripts/canary-install.sh" 0.1.01
 for token in ghs_1_a.b-c 'a&b<c"d'; do
   rm -f "$INSTALL_RECORD"
