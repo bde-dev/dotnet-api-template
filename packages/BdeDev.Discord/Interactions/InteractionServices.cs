@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using NetCord;
+using NetCord.Gateway;
 using NetCord.Hosting.Gateway;
 using NetCord.Hosting.Services.ApplicationCommands;
 using NetCord.Hosting.Services.ComponentInteractions;
@@ -21,6 +22,7 @@ internal static class InteractionServices
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<ConcurrentDictionary<ulong, OpenInteraction>>();
         services.AddSingleton<InteractionTracing>();
+        services.AddSingleton<ILogger<GatewayClient>, RedactingGatewayLogger>();
         services.ConfigureOpenTelemetryTracerProvider(tracing => tracing.AddSource(InteractionTracing.SourceName));
 
         return services

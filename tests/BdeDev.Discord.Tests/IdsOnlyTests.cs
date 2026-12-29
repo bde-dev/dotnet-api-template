@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using NetCord.Gateway;
 using NetCord.Hosting.Gateway;
 using NetCord.Logging;
 using NetCord.Rest;
@@ -109,6 +110,24 @@ public sealed class IdsOnlyTests
         var line = Assert.Single(host.Telemetry.Logs, log => log.Body.Contains("A request was cut off", StringComparison.Ordinal));
         Assert.Equal("System.Net.Http.HttpRequestException", line.Attributes["exception.type"]);
         Assert.Equal(LeftOut, line.Attributes["exception.message"]);
+        AssertNothingPersonal(host);
+    }
+
+    [Fact]
+    public async Task AnEventHandlerTheAppAddsToTheGatewayItselfIsRecordedWithoutItsMessage()
+    {
+        using var discord = new FakeDiscord();
+        await using var host = await InteractionScenario.StartAsync(discord, interaction => interaction.SendResponseAsync(InteractionCallback.Message("done")));
+        host.Services.GetRequiredService<GatewayClient>().InteractionCreate += _ => throw new InvalidOperationException(Encoded(), new FormatException(Typed));
+
+        await InteractionScenario.FinishAsync(host, await InteractionScenario.SendAsync(discord, InteractionKind.Button));
+
+        var line = Assert.Single(ErrorLines.OfTheBot(host.Telemetry));
+        Assert.Equal("NetCord.Gateway.GatewayClient", line.Category);
+        Assert.Contains("invoking an event handler", line.Body, StringComparison.Ordinal);
+        Assert.Equal("System.InvalidOperationException", line.Attributes["exception.type"]);
+        Assert.Equal(LeftOut, line.Attributes["exception.message"]);
+        Assert.Contains($" ---> System.FormatException: {LeftOut}", line.Attributes["exception.stacktrace"], StringComparison.Ordinal);
         AssertNothingPersonal(host);
     }
 

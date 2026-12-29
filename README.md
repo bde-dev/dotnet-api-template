@@ -607,8 +607,10 @@ builder.AddDiscordBot(bot => bot
   their causes. Allow the causes' types instead.
 - The bot's token and the interaction's token are removed from an allowed message.
 
-This covers what `AddDiscordBot` records. A line the app logs itself, and the address of a call its
-handler makes to another service, are recorded as the app wrote them.
+The same rule holds for an exception NetCord logs, whether a request to Discord failed, the connection
+dropped or an event handler the app added to the gateway client itself threw. A line the app logs and
+the address of a call a handler makes to another service are the app's own, and are recorded as it
+wrote them.
 
 ### Testing a Discord bot
 
