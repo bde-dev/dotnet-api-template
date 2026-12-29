@@ -45,26 +45,51 @@ public sealed class ReadinessTests
     }
 
     [Fact]
-    public async Task ACheckThatNeverAnswersIsReportedAsUnhealthyAndDoesNotHoldTheNextOne()
+    public async Task ACheckThatStopsAtItsDeadlineIsUnhealthyAndTheNextRunMayRecover()
     {
         var hang = true;
-        await using var host = await StartAsync(async _ =>
+        await using var host = await StartAsync(async cancellationToken =>
         {
-            if (Volatile.Read(ref hang))
-            {
-                await Task.Delay(Timeout.Infinite, CancellationToken.None);
-            }
-
+            await Task.Delay(Volatile.Read(ref hang) ? Timeout.InfiniteTimeSpan : TimeSpan.Zero, cancellationToken);
             return HealthCheckResult.Healthy();
         });
         using var client = host.Client();
-        client.Timeout = TimeSpan.FromSeconds(20);
 
         var hung = await StatusAsync(client);
         Volatile.Write(ref hang, value: false);
         await UntilAsync(client, HttpStatusCode.OK);
 
         Assert.Equal(HttpStatusCode.ServiceUnavailable, hung);
+        Assert.Equal(HttpStatusCode.OK, await StatusAsync(client));
+    }
+
+    [Fact]
+    public async Task ACheckStillHangingPastItsDeadlineIsReportedAsUnhealthyAndNeverStartedAgainBesideItself()
+    {
+        var started = 0;
+        var released = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var host = await StartAsync(async _ =>
+        {
+            Interlocked.Increment(ref started);
+            await released.Task;
+            return HealthCheckResult.Healthy();
+        });
+        using var client = host.Client();
+
+        var hung = await StatusAsync(client);
+        await Task.Delay(TimeSpan.FromSeconds(1.5), TestContext.Current.CancellationToken);
+        var clock = Stopwatch.StartNew();
+        var stillHung = await StatusAsync(client);
+        var answeredIn = clock.Elapsed;
+        var startedWhileHanging = Volatile.Read(ref started);
+        released.SetResult();
+        await UntilAsync(client, HttpStatusCode.OK);
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, hung);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, stillHung);
+        Assert.InRange(answeredIn, TimeSpan.Zero, TimeSpan.FromSeconds(1));
+        Assert.Equal(1, startedWhileHanging);
+        Assert.Equal(HttpStatusCode.OK, await StatusAsync(client));
     }
 
     [Theory]

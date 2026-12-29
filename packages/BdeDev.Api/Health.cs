@@ -19,6 +19,7 @@ public static class Health
     /// Maps <c>/health/live</c>, which answers while the process runs and runs no check, and
     /// <c>/health/ready</c>, which runs every check tagged <see cref="ReadyTag"/>. Anyone may ask, so callers
     /// share one run and its result for a second, and a run longer than five seconds counts as unhealthy.
+    /// While a check hangs past that, the answer stays unhealthy and no second copy of it is started.
     /// </summary>
     /// <param name="app">The built application.</param>
     public static WebApplication MapHealth(this WebApplication app)

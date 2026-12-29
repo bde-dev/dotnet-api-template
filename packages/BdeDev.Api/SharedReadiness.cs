@@ -10,6 +10,7 @@ internal sealed class SharedReadiness(HealthCheckService checks)
     private static readonly TimeSpan _longestRun = TimeSpan.FromSeconds(5);
 
     private readonly Lock _gate = new();
+    private Task<HealthReport>? _checking;
     private Task<HealthStatus>? _run;
     private long _startedAt;
 
@@ -26,27 +27,31 @@ internal sealed class SharedReadiness(HealthCheckService checks)
     {
         lock (_gate)
         {
-            if (_run is null || (_run.IsCompleted && Stopwatch.GetElapsedTime(_startedAt) >= _sharedFor))
+            var hangsPastItsDeadline = _run is { IsCompleted: true } && _checking is { IsCompleted: false };
+            if (_run is null || (_run.IsCompleted && !hangsPastItsDeadline && Stopwatch.GetElapsedTime(_startedAt) >= _sharedFor))
             {
                 _startedAt = Stopwatch.GetTimestamp();
-                _run = Task.Run(RunAsync);
+                var deadline = new CancellationTokenSource(_longestRun);
+                _checking = Task.Run(() => checks.CheckHealthAsync(check => check.Tags.Contains(Health.ReadyTag), deadline.Token));
+                _run = WithinDeadlineAsync(_checking, deadline);
             }
 
             return _run;
         }
     }
 
-    private async Task<HealthStatus> RunAsync()
+    private static async Task<HealthStatus> WithinDeadlineAsync(Task<HealthReport> checking, CancellationTokenSource deadline)
     {
-        using var deadline = new CancellationTokenSource(_longestRun);
-        try
+        using (deadline)
         {
-            var report = await checks.CheckHealthAsync(check => check.Tags.Contains(Health.ReadyTag), deadline.Token).WaitAsync(deadline.Token);
-            return report.Status;
-        }
-        catch (OperationCanceledException) when (deadline.IsCancellationRequested)
-        {
-            return HealthStatus.Unhealthy;
+            try
+            {
+                return (await checking.WaitAsync(deadline.Token)).Status;
+            }
+            catch (OperationCanceledException) when (deadline.IsCancellationRequested)
+            {
+                return HealthStatus.Unhealthy;
+            }
         }
     }
 }
