@@ -61,6 +61,9 @@ public sealed class TemplateExecutionFixture : IAsyncLifetime
     internal Task<Project> CreateProjectAsync(string projectName, string[] args, string outputFolderName, CancellationToken cancellationToken) =>
         StampAsync(_sandboxProjectsPath, outputFolderName, projectName, args, cancellationToken);
 
+    internal Task<Project> StampForComparisonAsync(string projectName, string[] args, string outputFolderName, CancellationToken cancellationToken) =>
+        StampAsync(_sandboxReferencesPath, outputFolderName, projectName, args, cancellationToken);
+
     internal async Task AssertRunsOnTheTestHostSdkAsync(Project project, CancellationToken cancellationToken)
     {
         var versionResult = await new DotNetCommand(_checkTimeout, "--version")

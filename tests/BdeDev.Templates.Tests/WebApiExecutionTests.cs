@@ -67,8 +67,8 @@ public sealed partial class WebApiExecutionTests : IClassFixture<TemplateExecuti
         string[] provenArgs = [.. args.Select(arg => arg.StartsWith("--database=", StringComparison.Ordinal) ? "--database=postgres" : arg)];
         var name = TemplateTestUtilities.GetProjectNameForArgs(args, "Pruned");
 
-        var pruned = await _fixture.CreateProjectAsync(name, args, name, cancellationToken);
-        var proven = await _fixture.CreateProjectAsync(name, provenArgs, $"{name}.Proven", cancellationToken);
+        var pruned = await _fixture.StampForComparisonAsync(name, args, name, cancellationToken);
+        var proven = await _fixture.StampForComparisonAsync(name, provenArgs, $"{name}.Proven", cancellationToken);
 
         StampedTree.AssertSame(proven.RootPath, pruned.RootPath);
     }
