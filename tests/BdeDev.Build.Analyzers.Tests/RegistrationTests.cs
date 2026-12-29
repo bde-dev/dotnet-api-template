@@ -53,6 +53,23 @@ public sealed class RegistrationTests
         Assert.Contains("Endpoint ListTodos", Found.Single(diagnostics, "BDE0008").GetMessage(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("foreach (var map in new System.Action<System.Collections.Generic.List<string>>[] { GetTodo.Map, ListTodos.Map }) { map(routes); }")]
+    [InlineData("System.Collections.Generic.List<System.Action<System.Collections.Generic.List<string>>> maps = [GetTodo.Map, ListTodos.Map]; maps.ForEach(map => map(routes));")]
+    [InlineData("Apply(GetTodo.Map); Apply(ListTodos.Map); void Apply(System.Action<System.Collections.Generic.List<string>> map) => map(routes);")]
+    [InlineData("System.Action<System.Collections.Generic.List<string>> map = GetTodo.Map; map += ListTodos.Map; map(routes);")]
+    [InlineData("Add(typeof(GetTodo)); Add(typeof(ListTodos)); void Add(System.Type endpoint) => routes.Add(endpoint.Name);")]
+    [InlineData("foreach (var endpoint in new[] { typeof(GetTodo), typeof(ListTodos) }) { routes.Add(endpoint.Name); }")]
+    [InlineData("Add((typeof(GetTodo), typeof(ListTodos))); void Add((System.Type First, System.Type Second) endpoints) => routes.Add(endpoints.First.Name);")]
+    [InlineData("Add(new GetTodo()); Add(new ListTodos()); void Add(IEndpoint endpoint) => routes.Add(endpoint.ToString() ?? string.Empty);")]
+    [InlineData("foreach (var endpoint in Endpoints()) { routes.Add(endpoint.Name); } static System.Collections.Generic.IEnumerable<System.Type> Endpoints() { yield return typeof(GetTodo); yield return typeof(ListTodos); }")]
+    public async Task AnEndpointTheRouteTableHandsOnBuilds(string registrations)
+    {
+        var diagnostics = await Endpoint(RouteTable(registrations));
+
+        Assert.Empty(diagnostics);
+    }
+
     [Fact]
     public async Task AnEndpointMappedByItsOwnMethodBuilds()
     {
@@ -121,6 +138,10 @@ public sealed class RegistrationTests
     [Theory]
     [InlineData("discovery.IncludeType<Registered>().IncludeType<TodoCreatedHandler>();")]
     [InlineData("discovery.IncludeType<Registered>().IncludeType(typeof(TodoCreatedHandler));")]
+    [InlineData("foreach (var handler in new[] { typeof(Registered), typeof(TodoCreatedHandler) }) { discovery.IncludeType(handler); }")]
+    [InlineData("System.Type[] handlers = [typeof(Registered), typeof(TodoCreatedHandler)]; foreach (var handler in handlers) { discovery.IncludeType(handler); }")]
+    [InlineData("Include(typeof(Registered)); Include(typeof(TodoCreatedHandler)); void Include(System.Type handler) => discovery.IncludeType(handler);")]
+    [InlineData("discovery.IncludeType<Registered>(); var handler = typeof(TodoCreatedHandler); discovery.IncludeType(handler);")]
     public async Task ARegisteredHandlerBuilds(string registrations)
     {
         var diagnostics = await Messaging(
