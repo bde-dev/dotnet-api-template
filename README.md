@@ -152,7 +152,8 @@ stamp and arrives with a version bump. Each rule's message says what to do inste
 project references that package they are hard to lower by accident: they are tagged
 not-configurable, and the usual ways to lower a rule (`#pragma warning disable`, `[SuppressMessage]`, `NoWarn`, a severity key or
 `generated_code` in the service's `.editorconfig` or `.globalconfig`, warnings-as-errors or
-the .NET analysers switched off, a lower `AnalysisLevel`, `#nullable disable` or a project
+the .NET analysers switched off, a lower `AnalysisLevel`, the package advisory audit turned down,
+`#nullable disable` or a project
 `Nullable` other than `enable`, analysers removed or not run) are themselves errors. The guards
 arrive in the package too, so a project that drops its reference to `BdeDev.Build` drops the
 rules and the guards with it, and no check in the stamp requires that reference. A rule that is wrong changes here, for every consumer.
@@ -173,6 +174,14 @@ rules and the guards with it, and no check in the stamp requires that reference.
 - SQL handed to EF as raw text, or to an ADO.NET command, is a compile-time constant
   (`BDE0021` with EF's own `EF1002` and `EF1003` and `CA2100` raised to errors); a value
   travels as a parameter through `ExecuteSql`, `FromSql` or `SqlQuery`.
+- A known advisory at high or critical severity on any package in the graph, direct or transitive,
+  fails the build (`NU1903`, `NU1904`); a low or moderate one is a warning (`NU1901`, `NU1902`),
+  under `dotnet build --no-restore -warnaserror` too. Restore reads no package's build files, so
+  `-warnaserror` given to the restore itself makes every advisory an error: restore first, as the
+  stamped CI does. Turning the audit down is an error of its own (`BDE0023`): `NuGetAudit` off,
+  `NuGetAuditLevel` above `low`, `NuGetAuditMode` `direct`, a `NuGetAuditSuppress` item, or one of
+  those codes silenced. The way out is to bump the package, or to pin the patched version of a
+  transitive one, which a stamp does through its exception list.
 - A FluentMigrator migration's type carries its file's name, timestamp included
   (`M202610172100CreateTodos`), so the file-name rule holds everywhere.
 
@@ -266,7 +275,7 @@ that place the central file), not the text of a line:
   template's and the sample's included; an opinion package dependency without `PrivateAssets="none"`; a testing twin
   that misses `BdeDev.Testing` or a base, or references a package its bases already bring,
   read from their restored `project.assets.json`; a Contracts project that references
-  anything but `BdeDev.Messaging.Contracts`, or that package bringing EF Core, Npgsql,
+  anything but `BdeDev.Messaging.Contracts` and the private `BdeDev.Build`, or that package bringing EF Core, Npgsql,
   Serilog or OpenTelemetry; and, through the stamp's own check, a stamp or sample pin that is
   neither `BdeDev.*` nor listed, or a listed entry at two versions or used nowhere. A
   package version written as text inside a C# source (a test that generates a project file)
@@ -334,7 +343,8 @@ changed, stamp the new version beside your project with the same name and symbol
     (Wolverine's identity attributes), which live in `WolverineFx`, so a service that consumes the
     contracts takes that library and what it depends on, `Microsoft.Extensions.Hosting` and its
     logging providers among them. It takes no EF Core, Npgsql, Serilog or OpenTelemetry.
-    `BdeDev.Messaging` references it.
+    `BdeDev.Messaging` references it. The project also takes `BdeDev.Build`, as every project of
+    a stamp does, and keeps it private, so the contracts pass no house rule on.
   - `BdeDev.Testing*`: fixtures for the host, Postgres, Valkey, JWT and Discord. Each twin references
     its base opinion package and `BdeDev.Testing`. `BdeDev.Testing.Discord` fakes Discord in
     process; see [Testing a Discord bot](#testing-a-discord-bot).
@@ -353,7 +363,9 @@ changed, stamp the new version beside your project with the same name and symbol
 - `samples/Todo/` is the reference consumer: a stamped project grown into a real slice,
   restored from `artifacts/` at the version of the last pack. Its pins read `$(BdeDevVersion)`
   like the template's, and its `Directory.Build.targets` supplies the property, so it is not
-  a byte-for-byte stamp.
+  a byte-for-byte stamp. Its image takes the packages and the version file from a second build
+  context: from `samples/Todo`, after `scripts/pack.sh`, run
+  `docker build --build-context repository=../.. -f src/Todo.Api/Dockerfile .`
 - `scripts/pack.sh` packs every package and the template pack into `artifacts/`, which the
   repo `nuget.config` serves to in-place builds, at the version `scripts/version.sh` derives
   from the release tags. `check-pins.sh` holds every third-party version
@@ -388,7 +400,8 @@ else: run `scripts/pack.sh` first, then `dotnet test` in the project's folder.
 
 - **Execution tests** stamp every supported combination of the template's choice symbols, read
   from `template.json` and generated as their full product, with only the combinations that
-  stamp the same project as another pruned; `--benchmarks` has one case, on the stamp with every
+  stamp the same project as another pruned, each stamped once beside that other and compared with
+  it byte for byte; `--benchmarks` has one case, on the stamp with every
   other symbol set. Each case stamps from a custom hive the template is installed into from
   `artifacts/`, checks the agent files with `scripts/check-agent-files.sh`, checks that every
   `BdeDev.*` version written in a stamped project file is the version of the pack and that no
@@ -426,6 +439,12 @@ runs on:
   hand. A Build reads the labels its event carried when it started, so a label added to an open
   pull request counts from the next push, or from closing and reopening it.
 
+The Monday schedule also fails on a known advisory at any severity in the in-place template, the
+sample or a stamp the template tests made, so one that only warns in a build is seen within the
+week. No other run makes that check, so an advisory with no fix yet never holds back a release.
+`scripts/check-advisories.sh` reads NuGet's vulnerable-package listing of each restored solution, and
+a listing it cannot read fails too.
+
 Every run that reaches the tests uploads the `template-tests` artifact, pass or fail: a TRX file
 holding each case's outcome and duration (each worker's own report, with its output, is beside it
 as `template-tests-<worker>`), and the cases the tree's test project defines and
@@ -434,13 +453,17 @@ those marked `Layer=Full`, each listed by `dotnet test --list-tests`.
 ### Build packs once and checks side by side
 
 `build.yml` starts with one job, `pack`. It looks for the tree's proof and, when there is none,
-packs once and uploads the packages. Every other job waits for it, installs the pinned toolchain
+packs once and uploads the packages. Every other job but `advisories` waits for it, installs the pinned toolchain
 and takes that pack through `.github/actions/this-pack`, whose `scripts/take-pack.sh` holds the
 download to the SHA-256 digests `pack` handed over as a job output and reads the version from the
-packages themselves. Every job also checks out the commit `pack` resolved, so a branch that moves
+packages themselves. Those jobs also check out the commit `pack` resolved, so a branch that moves
 during the run changes nothing. All of them test the same bytes on the same tree.
 
 - `applications` runs the pin checks, the in-place template and the sample.
+- `advisories` runs on the Monday schedule alone. It waits for no other job, packs for itself and
+  checks the in-place template and the sample even when the tree is already proven, because an
+  advisory can be published after the proof. The stamps are checked by the `template-tests`
+  workers, so only when that run builds them.
 - `release-flow` runs the script tests.
 - `observability` and `discord` each run their package's suite.
 - `analysers` runs the analyser and ownership suites and checks the format of the template tests.
@@ -685,10 +708,10 @@ stamp pins exactly the pack it came from and never names the property, and a new
 needs no change to the pack's project file. The repository's own projects, the in-place
 template and the sample read `artifacts/version.props` through `BdeDevVersion.props`, which no
 stamp carries; a build or pack started before `scripts/pack.sh` has run stops with an error
-that says to run it. Each pack deletes the `BdeDev.*` packages at its version from the NuGet
-global packages folder before it packs, because two commits at the same height above a
-release derive the same version, and a restore would otherwise take the other commit's
-copy.
+that says to run it. The same file has them restore into the checkout's own `obj/packages/`,
+whatever `NUGET_PACKAGES` says, and each pack first deletes the `BdeDev.*` packages there:
+two commits at the same height above a release derive the same version, so from a folder that
+checkouts share, or that keeps an earlier pack, a restore would take the other copy.
 
 A release is two tags on one commit of `main`, and nothing is uploaded by hand: first a
 release candidate `v<version>-rc.<n>`, then, once the candidate's canary is green, the

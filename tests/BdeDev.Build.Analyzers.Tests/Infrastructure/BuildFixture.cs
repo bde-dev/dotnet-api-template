@@ -40,7 +40,7 @@ internal sealed partial class BuildFixture : IDisposable
         return Write($"{name}/{name}.csproj", $"""
             <Project>
               <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" />
-              <Import Project="{_buildFiles}/BdeDev.Build.props" />
+              <Import Project="{_buildFiles}/BdeDev.Build.props" Condition="'$(ExcludeRestorePackageImports)' != 'true'" />
               <PropertyGroup>
                 <TargetFramework>net11.0</TargetFramework>
                 {properties}
@@ -50,20 +50,20 @@ internal sealed partial class BuildFixture : IDisposable
                 {items}
               </ItemGroup>
               <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
-              <Import Project="{_buildFiles}/BdeDev.Build.targets" />
+              <Import Project="{_buildFiles}/BdeDev.Build.targets" Condition="'$(ExcludeRestorePackageImports)' != 'true'" />
             </Project>
             """);
     }
 
     public Task<BuildResult> BuildAsync(string project, CancellationToken cancellationToken, params string[] globalProperties) =>
-        RunAsync("build", project, cancellationToken, globalProperties);
+        DotNetAsync(cancellationToken, ["build", $"{project}/{project}.csproj", .. globalProperties.Select(property => "-p:" + property)]);
 
     public Task<BuildResult> PackAsync(string project, string version, CancellationToken cancellationToken) =>
-        RunAsync("pack", project, cancellationToken, $"PackageVersion={version}", $"PackageOutputPath={Packages}");
+        DotNetAsync(cancellationToken, "pack", $"{project}/{project}.csproj", $"-p:PackageVersion={version}", $"-p:PackageOutputPath={Packages}");
 
     public bool Packed(string project, string version) => File.Exists(Path.Combine(Packages, $"{project}.{version}.nupkg"));
 
-    private async Task<BuildResult> RunAsync(string command, string project, CancellationToken cancellationToken, params string[] globalProperties)
+    public async Task<BuildResult> DotNetAsync(CancellationToken cancellationToken, params string[] arguments)
     {
         var start = new ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet")
         {
@@ -72,8 +72,7 @@ internal sealed partial class BuildFixture : IDisposable
             RedirectStandardError = true,
             WorkingDirectory = Root,
         };
-        string[] arguments = [command, $"{project}/{project}.csproj", "-nologo", "-nodeReuse:false", "-p:UseSharedCompilation=false"];
-        foreach (var argument in arguments.Concat(globalProperties.Select(property => "-p:" + property)))
+        foreach (var argument in arguments.Concat(["-nologo", "-nodeReuse:false", "-p:UseSharedCompilation=false"]))
         {
             start.ArgumentList.Add(argument);
         }
@@ -85,7 +84,7 @@ internal sealed partial class BuildFixture : IDisposable
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(_buildTimeout);
-        using var process = Process.Start(start) ?? throw new InvalidOperationException($"dotnet {command} did not start.");
+        using var process = Process.Start(start) ?? throw new InvalidOperationException($"dotnet {string.Join(' ', arguments)} did not start.");
         try
         {
             var output = process.StandardOutput.ReadToEndAsync(timeout.Token);
@@ -136,6 +135,9 @@ internal sealed partial class BuildFixture : IDisposable
     {
         public IReadOnlyList<string> Errors(string id) =>
             [.. Output.Split('\n').Where(line => line.Contains($"error {id}:", StringComparison.Ordinal)).Select(line => line.Trim()).Distinct(StringComparer.Ordinal)];
+
+        public IReadOnlyList<string> WarningLines(string id) =>
+            [.. Output.Split('\n').Where(line => line.Contains($"warning {id}:", StringComparison.Ordinal))];
 
         public int Warnings => int.Parse(WarningCount().Match(Output).Groups["count"].Value, System.Globalization.CultureInfo.InvariantCulture);
 

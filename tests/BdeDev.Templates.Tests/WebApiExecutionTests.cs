@@ -30,12 +30,25 @@ public sealed partial class WebApiExecutionTests : IClassFixture<TemplateExecuti
 
         foreach (var args in TemplateTestUtilities.GetPossibleOptions(TemplateTestUtilities.ChoiceSymbols()))
         {
-            if (TemplateTestUtilities.HasOption(args, "--messaging", "wolverine") && !TemplateTestUtilities.HasOption(args, "--database", "postgres"))
+            if (!IsPruned(args))
             {
-                continue;
+                configurations.Add(args);
             }
+        }
 
-            configurations.Add(args);
+        return configurations;
+    }
+
+    public static TheoryData<string[]> GetPrunedProjectConfigurations()
+    {
+        var configurations = new TheoryData<string[]>();
+
+        foreach (var args in TemplateTestUtilities.GetPossibleOptions(TemplateTestUtilities.ChoiceSymbols()))
+        {
+            if (IsPruned(args))
+            {
+                configurations.Add(args);
+            }
         }
 
         return configurations;
@@ -45,6 +58,20 @@ public sealed partial class WebApiExecutionTests : IClassFixture<TemplateExecuti
     [MemberData(nameof(GetSupportedProjectConfigurations))]
     public async Task EverySupportedCombinationRestoresAndBuildsCleanFromThisPack(string[] args) =>
         await CreateRestoreAndBuild(TemplateTestUtilities.GetProjectNameForArgs(args, "WebApi"), args);
+
+    [Theory]
+    [MemberData(nameof(GetPrunedProjectConfigurations))]
+    public async Task EveryPrunedCombinationStampsTheSameBytesAsTheOneItStandsFor(string[] args)
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        string[] provenArgs = [.. args.Select(arg => arg.StartsWith("--database=", StringComparison.Ordinal) ? "--database=postgres" : arg)];
+        var name = TemplateTestUtilities.GetProjectNameForArgs(args, "Pruned");
+
+        var pruned = await _fixture.StampForComparisonAsync(name, args, name, cancellationToken);
+        var proven = await _fixture.StampForComparisonAsync(name, provenArgs, $"{name}.Proven", cancellationToken);
+
+        StampedTree.AssertSame(proven.RootPath, pruned.RootPath);
+    }
 
     [Fact]
     public async Task TheAllSymbolsStampWithBenchmarksRestoresAndBuildsCleanFromThisPack()
@@ -190,6 +217,9 @@ public sealed partial class WebApiExecutionTests : IClassFixture<TemplateExecuti
         _disposed = true;
         _fixture.SetCurrentTestOutputHelper(outputHelper: null);
     }
+
+    private static bool IsPruned(string[] args) =>
+        TemplateTestUtilities.HasOption(args, "--messaging", "wolverine") && !TemplateTestUtilities.HasOption(args, "--database", "postgres");
 
     private static void SkipUnlessFullLayer()
     {

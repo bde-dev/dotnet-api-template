@@ -18,6 +18,7 @@ version="${version%.nupkg}"
 
 mkdir -p artifacts
 rm -f artifacts/*.nupkg
+rm -rf obj/packages/bdedev.*
 cp "$packages"/*.nupkg artifacts/
 scripts/version-props.sh "$version"
 echo "take-pack: artifacts/ holds this Build's pack, $version"

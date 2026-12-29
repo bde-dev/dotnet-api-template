@@ -61,6 +61,9 @@ public sealed class TemplateExecutionFixture : IAsyncLifetime
     internal Task<Project> CreateProjectAsync(string projectName, string[] args, string outputFolderName, CancellationToken cancellationToken) =>
         StampAsync(_sandboxProjectsPath, outputFolderName, projectName, args, cancellationToken);
 
+    internal Task<Project> StampForComparisonAsync(string projectName, string[] args, string outputFolderName, CancellationToken cancellationToken) =>
+        StampAsync(_sandboxReferencesPath, outputFolderName, projectName, args, cancellationToken);
+
     internal async Task AssertRunsOnTheTestHostSdkAsync(Project project, CancellationToken cancellationToken)
     {
         var versionResult = await new DotNetCommand(_checkTimeout, "--version")
@@ -112,12 +115,12 @@ public sealed class TemplateExecutionFixture : IAsyncLifetime
 
     internal async Task RestoreProjectAsync(Project project, CancellationToken cancellationToken)
     {
-        var restoreResult = await WithSandboxRestore(new DotNetCommand(_restoreTimeout, "restore", "-warnaserror", "-nologo"))
+        var restoreResult = await WithSandboxRestore(new DotNetCommand(_restoreTimeout, "restore", "-nologo"))
             .WithWorkingDirectory(project.RootPath)
             .ExecuteAsync(OutputHelper, cancellationToken);
 
         restoreResult.AssertSucceeded($"""
-            dotnet restore -warnaserror
+            dotnet restore
 
             Working Directory: {project.RootPath}
             Restore Config File: {_sandboxRestoreConfig}

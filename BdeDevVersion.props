@@ -1,5 +1,8 @@
 <Project InitialTargets="RequireBdeDevVersion">
   <Import Project="$(MSBuildThisFileDirectory)artifacts/version.props" Condition="Exists('$(MSBuildThisFileDirectory)artifacts/version.props')" />
+  <PropertyGroup>
+    <RestorePackagesPath>$(MSBuildThisFileDirectory)obj/packages</RestorePackagesPath>
+  </PropertyGroup>
   <Target Name="RequireBdeDevVersion">
     <Error Condition="'$(BdeDevVersion)' == ''" Text="No BdeDev.* version is set because artifacts/version.props does not exist. Run scripts/pack.sh, which derives the version from the release tags, writes that file and packs every BdeDev.* package at it." />
   </Target>
