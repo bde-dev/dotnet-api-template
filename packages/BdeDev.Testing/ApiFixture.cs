@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.Hosting;
 using Xunit;
 
 namespace BdeDev.Testing;
@@ -10,10 +11,15 @@ namespace BdeDev.Testing;
 /// <see cref="WebApplicationFactory{TEntryPoint}.DisposeAsync"/>. When
 /// <see cref="InitializeAsync"/> returns the app is booted, so the database is migrated
 /// and the message storage built before the first test, whichever class runs first.
+/// Disposing asks the app to stop and waits until it has, so its own shutdown and the
+/// fixture's never run at once.
 /// </summary>
 public class ApiFixture<TEntryPoint> : WebApplicationFactory<TEntryPoint>, IAsyncLifetime
     where TEntryPoint : class
 {
+    /// <summary>How long disposing waits for the app to stop before it fails.</summary>
+    protected virtual TimeSpan StopTimeout => TimeSpan.FromSeconds(60);
+
     public virtual async ValueTask InitializeAsync()
     {
         await StartDependenciesAsync();
@@ -22,4 +28,6 @@ public class ApiFixture<TEntryPoint> : WebApplicationFactory<TEntryPoint>, IAsyn
 
     /// <summary>Starts what the app reads at boot; runs before the host is built.</summary>
     protected virtual ValueTask StartDependenciesAsync() => ValueTask.CompletedTask;
+
+    protected override IHost CreateHost(IHostBuilder builder) => new HostTheAppStops(base.CreateHost(builder), StopTimeout);
 }
