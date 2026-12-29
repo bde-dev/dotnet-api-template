@@ -188,7 +188,11 @@ another checkout nested inside this one, such as a worktree or a submodule, are 
   stamped CI does. Turning the audit down is an error of its own (`BDE0023`): `NuGetAudit` off,
   `NuGetAuditLevel` above `low`, `NuGetAuditMode` `direct`, a `NuGetAuditSuppress` item, or one of
   those codes silenced. The way out is to bump the package, or to pin the patched version of a
-  transitive one, which a stamp does through its exception list.
+  transitive one, which a stamp does through its exception list. The build also reads what the restore
+  itself recorded in `project.assets.json`, so an audit turned down for the restore alone, by a switch
+  or by a file no rule reads, is refused too. The stamped `nuget.config` names nuget.org under
+  `auditSources`: keep it when the package sources move to a mirror, because a source with no advisory
+  data reports nothing, and no rule can tell that from a clean graph.
 - A FluentMigrator migration's type carries its file's name, timestamp included
   (`M202610172100CreateTodos`), so the file-name rule holds everywhere.
 

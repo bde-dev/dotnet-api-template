@@ -14,6 +14,29 @@
     <_BdeDevPackageRoot>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)..'))</_BdeDevPackageRoot>
   </PropertyGroup>
 
+  <Target Name="BdeDevRequireAuditedRestore" AfterTargets="CoreCompile" Condition="'$(DesignTimeBuild)' != 'true' and Exists('$(ProjectAssetsFile)')">
+    <PropertyGroup>
+      <_BdeDevRestoreAudit>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(ProjectAssetsFile)')), '"restoreAuditProperties":\s*\{[^{}]*(\{[^{}]*\}[^{}]*)?\}'))</_BdeDevRestoreAudit>
+      <_BdeDevRestoreNoWarn>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(ProjectAssetsFile)')), '(?i)"noWarn":\s*\[[^\]]*"NU190[1-4]"'))</_BdeDevRestoreNoWarn>
+      <_BdeDevRestoredAudit>$([System.Text.RegularExpressions.Regex]::Match($(_BdeDevRestoreAudit), '(?&lt;="enableAudit":\s*")[^"]*'))</_BdeDevRestoredAudit>
+      <_BdeDevRestoredLevel>$([System.Text.RegularExpressions.Regex]::Match($(_BdeDevRestoreAudit), '(?&lt;="auditLevel":\s*")[^"]*'))</_BdeDevRestoredLevel>
+      <_BdeDevRestoredMode>$([System.Text.RegularExpressions.Regex]::Match($(_BdeDevRestoreAudit), '(?&lt;="auditMode":\s*")[^"]*'))</_BdeDevRestoredMode>
+      <_BdeDevRestoredSuppression>$([System.Text.RegularExpressions.Regex]::Match($(_BdeDevRestoreAudit), '(?&lt;="suppressedAdvisories":\s*\{\s*")[^"]*'))</_BdeDevRestoredSuppression>
+      <_BdeDevRestoredNoWarn>$([System.Text.RegularExpressions.Regex]::Match($(_BdeDevRestoreNoWarn), '(?i)NU190[1-4]'))</_BdeDevRestoredNoWarn>
+      <_BdeDevRestoreAdvice>Restore again without it, then bump the package an advisory names, or pin the patched version of a transitive one.</_BdeDevRestoreAdvice>
+    </PropertyGroup>
+
+    <Error Code="BDE0023"
+           Condition="'$(_BdeDevRestoredAudit)' != 'true' or '$(_BdeDevRestoredLevel)' != 'low' or '$(_BdeDevRestoredMode)' != 'all'"
+           Text="The restore of $(MSBuildProjectName) ran with NuGetAudit '$(_BdeDevRestoredAudit)', NuGetAuditLevel '$(_BdeDevRestoredLevel)' and NuGetAuditMode '$(_BdeDevRestoredMode)', where the package advisory audit stays at true, low and all: something turned it down for the restore alone. $(_BdeDevRestoreAdvice)" />
+    <Error Code="BDE0023"
+           Condition="'$(_BdeDevRestoredSuppression)' != ''"
+           Text="The restore of $(MSBuildProjectName) suppressed the advisory $(_BdeDevRestoredSuppression), which turns the package advisory audit down. $(_BdeDevRestoreAdvice)" />
+    <Error Code="BDE0023"
+           Condition="'$(_BdeDevRestoredNoWarn)' != ''"
+           Text="The restore of $(MSBuildProjectName) was told not to report $(_BdeDevRestoredNoWarn), which turns the package advisory audit down. $(_BdeDevRestoreAdvice)" />
+  </Target>
+
   <Target Name="BdeDevCollectServiceConfig" BeforeTargets="GenerateMSBuildEditorConfigFileCore" DependsOnTargets="BdeDevPrepareHouseAnalysis">
     <PropertyGroup>
       <_BdeDevServiceRoot>$([MSBuild]::GetDirectoryNameOfFileAbove('$(MSBuildProjectDirectory)', '.git/HEAD'))</_BdeDevServiceRoot>
