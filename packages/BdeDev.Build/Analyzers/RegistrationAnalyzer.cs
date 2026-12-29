@@ -96,14 +96,39 @@ public sealed class RegistrationAnalyzer : DiagnosticAnalyzer
             return;
         }
 
-        foreach (var name in declaration.DescendantNodes().OfType<SimpleNameSyntax>())
+        foreach (var invocation in declaration.DescendantNodes().OfType<InvocationExpressionSyntax>())
         {
-            if (context.SemanticModel.GetSymbolInfo(name, context.CancellationToken).Symbol is INamedTypeSymbol type)
+            if (context.SemanticModel.GetSymbolInfo(invocation, context.CancellationToken).Symbol is not IMethodSymbol method)
+            {
+                continue;
+            }
+
+            foreach (var type in method.TypeArguments.OfType<INamedTypeSymbol>())
+            {
+                table.TryAdd(type.OriginalDefinition, value: true);
+            }
+
+            if (method.IsStatic && !method.IsExtensionMethod && method.ContainingType is { } owner)
+            {
+                table.TryAdd(owner.OriginalDefinition, value: true);
+            }
+
+            foreach (var type in TypesHandedToWolverine(invocation, method, context))
             {
                 table.TryAdd(type.OriginalDefinition, value: true);
             }
         }
     }
+
+    private static IEnumerable<INamedTypeSymbol> TypesHandedToWolverine(
+        InvocationExpressionSyntax invocation, IMethodSymbol method, SyntaxNodeAnalysisContext context) =>
+        string.Equals(method.ContainingAssembly?.Name, Wolverine, StringComparison.Ordinal)
+            ? invocation.ArgumentList.Arguments
+                .Select(argument => argument.Expression)
+                .OfType<TypeOfExpressionSyntax>()
+                .Select(handed => context.SemanticModel.GetSymbolInfo(handed.Type, context.CancellationToken).Symbol)
+                .OfType<INamedTypeSymbol>()
+            : [];
 
     private static void CollectDeclaredHandlers(SyntaxNodeAnalysisContext context, ConcurrentDictionary<ISymbol, bool> registered)
     {

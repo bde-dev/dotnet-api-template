@@ -50,6 +50,8 @@ internal static class Fakes
             public sealed class HandlerDiscovery
             {
                 public HandlerDiscovery IncludeType<T>() => this;
+
+                public HandlerDiscovery IncludeType(System.Type type) => this;
             }
         }
 
