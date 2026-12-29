@@ -82,6 +82,7 @@ if [[ "${1:-} ${2:-}" == "new bde-webapi" ]]; then
 fi
 if [[ "${1:-} ${2:-}" == "new install" ]]; then
   cp nuget.config "$INSTALL_RECORD"
+  [[ -n "${GITHUB_TOKEN:-}" ]] || { echo "401 (Unauthorized): the feed was asked with no token" >&2; exit 103; }
   [[ -z "${INSTALL_FAILS:-}" ]] || { echo "the feed refused the install" >&2; exit 103; }
   wanted="${3#*::}"
   [[ "$wanted" != "$3" ]] || wanted=9.9.9
@@ -391,6 +392,13 @@ expect "cut on the stable tag's own commit exits 1 when its packages are all on 
 feed 0.1.0 0.1.1-rc.1
 expect "a stable tag that published nothing fails red" 1 "v0.1.1 on $stable_sha published none of its 2 packages" \
   "$stable_repo/scripts/auto-release.sh" cut
+after_unpublished="$(commit_in "$stable_repo" packages/BdeDev.Opinion/opinion.txt)"
+pull_for "$after_unpublished" 16 renovate/thing bot@renovateapp.com
+tags_before="$(remote_tags "$stable_repo")"
+expect "a later Renovate merge is not released on top of a stable tag that published nothing" 1 "v0.1.1 on $stable_sha published none of its 2 packages" \
+  "$stable_repo/scripts/auto-release.sh" cut
+same "and no tag is pushed" "$(remote_tags "$stable_repo")" "$tags_before"
+git -C "$stable_repo" checkout --quiet "$stable_sha"
 feed 0.1.0 0.1.1-rc.1 0.1.1
 announced v0.1.0 v0.1.1-rc.1 v0.1.1
 expect "a finished stable release on the judged commit leaves nothing to cut" 0 "nothing a consumer receives changed since v0.1.1" \
@@ -625,6 +633,11 @@ run_fixture 601 .github/workflows/release.yml failure 0000 1 .github/workflows/b
 expect "a proof from a run that did not succeed does not count" 1 "not a successful run" bash -c "cd '$repo' && scripts/proof.sh find full"
 run_fixture 601 .github/workflows/build.yml success 0000 2
 expect "a proof from a run whose head repository is not this repository does not count" 1 "not a successful run" bash -c "cd '$repo' && scripts/proof.sh find full"
+expect "nor does it when the lookup may take the run it is asked from" 1 "not a successful run" \
+  env GITHUB_RUN_ID=601 bash -c "cd '$repo' && scripts/proof.sh find full --or-this-run"
+jq '.head_repository = null' "$(fixture_path "repos/$repo_slug/actions/runs/601")" > "$work/deleted-fork.json"
+fixture "repos/$repo_slug/actions/runs/601" < "$work/deleted-fork.json"
+expect "a proof from a fork deleted since, whose run names no head repository, does not count" 1 "not a successful run" bash -c "cd '$repo' && scripts/proof.sh find full"
 run_fixture 601 .github/workflows/elsewhere.yml success
 expect "a proof uploaded by another workflow does not count" 1 "not a successful run" bash -c "cd '$repo' && scripts/proof.sh find full"
 artifact_fixture "proof-$tree-full"
@@ -730,6 +743,9 @@ record_refused() {
 record_refused "a default run read as full" "skipped 5 of 10" "$work/default" full
 report "$work/partial" full EachSeededBreak
 record_refused "a report missing one case the tree's test project defines, every combination present" "1 of the 10 cases this tree's test project defines are not in the report" "$work/partial" full
+report "$work/ran-full-only" default
+sed -i '/EachSeededBreakTurnsTheDefaultStampsCiRed/s/outcome="NotExecuted"/outcome="Passed"/' "$work/ran-full-only/template-tests.trx"
+record_refused "a default run that ran a case marked full-layer-only" "skips every case marked full-layer-only, and it ran these: BdeDev.Templates.Tests.WebApiExecutionTests.EachSeededBreakTurnsTheDefaultStampsCiRed" "$work/ran-full-only" default
 report "$work/skipped-other" default
 sed -i 's/\(AJwtStampStartsOnTheVariablesItsOwnComposeFilePasses[^>]*outcome="\)Passed/\1NotExecuted/' "$work/skipped-other/template-tests.trx"
 record_refused "a default run that skipped a case not marked full-layer-only" "may skip only the cases marked full-layer-only" "$work/skipped-other" default
@@ -869,7 +885,9 @@ build_digests="$(bash "$source_root/scripts/packed-digests.sh" write "$work/down
 take() { expect "$1" "$2" "$3" bash "$taker/scripts/take-pack.sh" "$work/downloaded" "$build_digests"; }
 mkdir -p "$taker/artifacts"
 echo stale > "$taker/artifacts/BdeDev.Opinion.0.0.9.nupkg"
+mkdir -p "$taker/obj/packages/bdedev.opinion/0.1.1" "$taker/obj/packages/third.party/1.0.0"
 take "a job takes the pack its Build made" 0 "holds this Build's pack, 0.1.1"
+same "and drops the BdeDev.* packages restored from an earlier pack, and no other" "$(ls "$taker/obj/packages")" "third.party"
 same "its artifacts folder then holds that pack and nothing older" "$(cd "$taker/artifacts" && find . -type f | sort | paste -sd' ' -)" \
   "./BdeDev.Opinion.0.1.1.nupkg ./BdeDev.Templates.0.1.1.nupkg ./version.props"
 same "and its version is the template pack's" "$(grep -c '<BdeDevVersion>0.1.1</BdeDevVersion>' "$taker/artifacts/version.props")" 1
@@ -1137,16 +1155,18 @@ odd_entry() {
     encoded) echo other > "$dir/lib/net11.0/BdeDev%2EOpinion.dll" && (cd "$dir" && zip -qD "$package" lib/net11.0/BdeDev%2EOpinion.dll) ;;
     link) ln -s BdeDev.Opinion.dll "$dir/lib/net11.0/Linked.dll" && (cd "$dir" && zip -qyD "$package" lib/net11.0/Linked.dll) ;;
     folder) (cd "$dir" && zip -q "$package" lib/) ;;
+    control) echo other > "$dir/lib/net11.0/BdeDev.Opinion"$'\x01'".dll" && (cd "$dir" && zip -qD "$package" "lib/net11.0/BdeDev.Opinion"$'\x01'".dll") ;;
     climbing) echo other > "$dir/lib/outside" && (cd "$dir/lib/net11.0" && zip -qD "$package" ../outside) ;;
   esac
 }
-for kind in twice case encoded link folder climbing; do
+for kind in twice case encoded link folder control climbing; do
   case "$kind" in
     twice) what="a path held twice" says="holds the same path more than once: lib/net11.0/bdedev.opinion.dll" ;;
     case) what="two paths that differ only in case" says="holds the same path more than once" ;;
     encoded) what="two paths that differ only in percent encoding" says="holds the same path more than once" ;;
     link) what="a link" says="holds an entry that is not a plain file" ;;
     folder) what="a folder entry" says="holds an entry that is not a plain file" ;;
+    control) what="two paths that unpack to one file" says="entries and unpacks to" ;;
     climbing) what="a path that climbs out of the package" says="holds a path that is not in its plain form" ;;
   esac
   fresh
@@ -1272,6 +1292,51 @@ for script in packed-digests template-combinations shards take-pack; do
     test "$(cat "$source_root/scripts/auto-release.sh" "$workflow/auto-release.yml" | grep -cE "^ +(- \")?scripts/$script\.sh\"?$")" = 2
 done
 
+echo "--- the checks of a stamp's image, its pins and the .NET major"
+image_stamp="$work/image-stamp"
+mkdir -p "$image_stamp/src/Probe.Api"
+echo '<Solution />' > "$image_stamp/Probe.slnx"
+probe_dockerfile="$image_stamp/src/Probe.Api/Dockerfile"
+sed 's/WebApiTemplate/Probe/g' "$source_root/templates/WebApi/src/WebApiTemplate.Api/Dockerfile" > "$work/Dockerfile.good"
+image_check() { expect "$1" "$2" "$3" bash "$source_root/scripts/check-stamped-image.sh" "$image_stamp"; }
+cp "$work/Dockerfile.good" "$probe_dockerfile"
+image_check "the template's own Dockerfile passes the image check" 0 "check-stamped-image: OK"
+{ cat "$work/Dockerfile.good"; echo 'from docker.io/library/alpine:3 as extra'; } > "$probe_dockerfile"
+image_check "a foreign base image named by a lower-case from is refused" 1 "FROM docker.io/library/alpine:3 is neither a stock Microsoft .NET image nor an earlier stage"
+{ cat "$work/Dockerfile.good"; echo 'copy src/Probe.Api/Probe.Api.csproj .'; } > "$probe_dockerfile"
+image_check "a project file copied by a lower-case copy is refused" 1 "names a project file by hand"
+
+major_repo="$work/major"
+mkdir -p "$major_repo/scripts"
+cp "$source_root/scripts/check-dotnet-major.sh" "$major_repo/scripts/"
+printf '[tools]\ndotnet = "11"\n' > "$major_repo/mise.toml"
+echo '{"packageRules": [{"matchCurrentVersion": "/^11\\./", "matchUpdateTypes": ["major"], "enabled": false}]}' > "$major_repo/renovate.json"
+git init --quiet --initial-branch=main "$major_repo"
+image_digest="sha256:$(printf 'a%.0s' {1..64})"
+major_check() {
+  echo "FROM mcr.microsoft.com/dotnet/$4" > "$major_repo/Dockerfile"
+  git -C "$major_repo" add -A
+  expect "$1" "$2" "$3" bash "$major_repo/scripts/check-dotnet-major.sh"
+}
+major_check "an image tag on the .NET major passes" 0 "check-dotnet-major: OK 11" "sdk:11.0"
+major_check "and so does that tag pinned to a digest" 0 "check-dotnet-major: OK 11" "sdk:11.0@$image_digest"
+major_check "a tag of another major pinned to a digest is refused" 1 "expected a 11.x tag" "sdk:10.0@$image_digest"
+major_check "an image named by its digest alone is refused, since nothing says which major it is" 1 "names no tag" "sdk@$image_digest"
+
+pin_stamp="$work/pin-stamp"
+mkdir -p "$pin_stamp/scripts" "$pin_stamp/.config"
+cp "$source_root/templates/WebApi/scripts/check-pins.sh" "$pin_stamp/scripts/"
+printf '<Project Sdk="Microsoft.NET.Sdk">\n  <PropertyGroup>\n    <TargetFramework>net11.0</TargetFramework>\n  </PropertyGroup>\n</Project>\n' > "$pin_stamp/Probe.csproj"
+stamp_pins() {
+  printf '<Project>\n  <PropertyGroup>\n    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>\n  </PropertyGroup>\n  <ItemGroup%s>\n    <PackageVersion Include="%s" Version="1.0.0" />\n  </ItemGroup>\n</Project>\n' "$1" "$2" > "$pin_stamp/Directory.Packages.props"
+}
+stamp_pins "" BdeDev.Opinion
+expect "a stamp that pins only BdeDev.* passes its own pin check" 0 "check-pins: OK, 1 projects" bash "$pin_stamp/scripts/check-pins.sh"
+for configuration in Debug Release; do
+  stamp_pins " Condition=\"'\$(Configuration)' == '$configuration'\"" Acme.Library
+  expect "a third-party pin that only a $configuration build reads is refused" 1 "pins Acme.Library 1.0.0" bash "$pin_stamp/scripts/check-pins.sh"
+done
+
 echo "--- the actions this repository runs"
 unpinned_actions() {
   local files found
@@ -1316,6 +1381,59 @@ same "text check: no Renovate rule groups, holds or disables an update by naming
 same "text check: a version whose commit changed under it is never taken: Renovate's digest updates are off for actions, and only there" \
   "$(jq -c '[.packageRules[] | select((.matchUpdateTypes // []) | index("digest"))]' "$source_root/renovate.json")" \
   '[{"matchManagers":["github-actions"],"matchUpdateTypes":["digest"],"enabled":false}]'
+
+echo "--- the version a tag gives a pack, and two checkouts at one version"
+shared_packages="$work/shared-packages"
+real_checkout() {
+  local dir="$work/$1" project
+  mkdir -p "$dir/scripts" "$dir/samples/App" "$dir/packages/BdeDev.Build" "$dir/packages/BdeDev.Opinion"
+  cp "$source_root"/scripts/{pack,version,version-props}.sh "$dir/scripts/"
+  cp "$source_root"/{BdeDevVersion.props,Directory.Build.props,nuget.config,LICENSE,.gitignore} "$dir/"
+  cp "$source_root"/samples/Todo/{Directory.Build.targets,nuget.config} "$dir/samples/App/"
+  printf '<Project />\n' > "$dir/samples/App/Directory.Build.props"
+  for project in packages/BdeDev.Build/BdeDev.Build packages/BdeDev.Opinion/BdeDev.Opinion BdeDev.Templates; do
+    printf '<Project Sdk="Microsoft.NET.Sdk">\n  <PropertyGroup>\n    <TargetFramework>net11.0</TargetFramework>\n    <EnableDefaultItems>false</EnableDefaultItems>\n  </PropertyGroup>\n  <ItemGroup>\n    <None Include="opinion.txt" Pack="true" PackagePath="/" />\n  </ItemGroup>\n</Project>\n' > "$dir/$project.csproj"
+    echo "$1" > "$(dirname "$dir/$project")/opinion.txt"
+  done
+  printf '<Project Sdk="Microsoft.NET.Sdk">\n  <PropertyGroup>\n    <TargetFramework>net11.0</TargetFramework>\n  </PropertyGroup>\n  <ItemGroup>\n    <PackageReference Include="BdeDev.Opinion" Version="$(BdeDevVersion)" />\n  </ItemGroup>\n</Project>\n' > "$dir/samples/App/App.csproj"
+  git init --quiet --initial-branch=main "$dir"
+  git -C "$dir" config user.email dev@example.com
+  git -C "$dir" config user.name dev
+  git -C "$dir" add -A
+  git -C "$dir" commit --quiet -m start
+}
+in_checkout() {
+  local dir="$work/$1"
+  shift
+  (cd "$dir" && env NUGET_PACKAGES="$shared_packages" MSBUILDDISABLENODEREUSE=1 "$@")
+}
+restored_opinion() {
+  local folder
+  in_checkout "$1" dotnet restore samples/App/App.csproj -nologo > "$work/restore.log" 2>&1 || { cat "$work/restore.log"; return; }
+  folder="$(jq -r '.packageFolders | keys[0]' "$work/$1/samples/App/obj/project.assets.json")"
+  cat "${folder%/}"/bdedev.opinion/9.9.9/opinion.txt
+}
+real_checkout first
+expect "a project built before anything is packed stops and names the script that packs" 1 "Run scripts/pack.sh" \
+  in_checkout first dotnet build samples/App/App.csproj -nologo
+expect "a package packed on its own before that stops the same way" 1 "Run scripts/pack.sh" \
+  in_checkout first dotnet pack packages/BdeDev.Opinion/BdeDev.Opinion.csproj -nologo
+git -C "$work/first" tag v9.9.9-rc.1
+expect "a pack on a commit tagged v9.9.9-rc.1 is that version" 0 "pack: 9.9.9-rc.1" in_checkout first scripts/pack.sh
+git -C "$work/first" tag v9.9.9
+expect "with v9.9.9 on the same commit, a pack that names no tag is 9.9.9" 0 "BdeDev.Opinion.9.9.9.nupkg" in_checkout first scripts/pack.sh
+expect "and one that names v9.9.9-rc.1 is still 9.9.9-rc.1" 0 "pack: 9.9.9-rc.1" in_checkout first scripts/pack.sh out/candidate v9.9.9-rc.1
+same "every package of it, and nothing else, is at that version" "$(cd "$work/first/out/candidate" && printf '%s\n' * | paste -sd' ' -)" \
+  "BdeDev.Build.9.9.9-rc.1.nupkg BdeDev.Opinion.9.9.9-rc.1.nupkg BdeDev.Templates.9.9.9-rc.1.nupkg"
+real_checkout second
+git -C "$work/second" tag v9.9.9
+expect "one checkout packs 9.9.9" 0 "pack: 9.9.9" in_checkout first scripts/pack.sh
+expect "a second one packs other contents at the same version" 0 "pack: 9.9.9" in_checkout second scripts/pack.sh
+same "the second checkout restores the package it packed" "$(restored_opinion second)" second
+same "and the first one its own, though both name the same NuGet packages folder" "$(restored_opinion first)" first
+echo repacked > "$work/first/packages/BdeDev.Opinion/opinion.txt"
+expect "a changed package is packed again at the same version" 0 "pack: 9.9.9" in_checkout first scripts/pack.sh
+same "and is what the next restore takes" "$(restored_opinion first)" repacked
 
 echo "--- what a stranger is given"
 fence='```'
@@ -1399,6 +1517,10 @@ if [[ -f "$INSTALL_RECORD" ]] && grep -q '<clear />' "$INSTALL_RECORD" && [[ "$(
 else
   flunk "the config in the stubbed install's folder does not clear sources and add only the feed"
 fi
+expect "a feed address that holds XML's own characters is installed from" 0 "installed pack: 0.1.1-rc.1" \
+  env CANARY_FEED='https://feed.example/index.json?a=1&b="2"<3>' bash "$source_root/scripts/canary-install.sh" 0.1.1-rc.1
+same "and is written into the config escaped, so the config stays XML and names that address" "$(grep -o 'key="feed" value="[^ ]*"' "$INSTALL_RECORD")" \
+  'key="feed" value="https://feed.example/index.json?a=1&amp;b=&quot;2&quot;&lt;3&gt;"'
 expect "the canary refuses a version that is not in normalised form" 1 "normalised form" bash "$source_root/scripts/canary-install.sh" 0.1.01
 for token in ghs_1_a.b-c 'a&b<c"d'; do
   rm -f "$INSTALL_RECORD"
@@ -1500,11 +1622,15 @@ expect "an image whose find prints an agent file fails the check" 1 "carries age
 echo "--- Build packs once, checks in parallel and proves once, and its lanes match Renovate's"
 build_jobs="$(awk '/^jobs:$/ { inside = 1; next } inside && /^  [A-Za-z0-9_-]+:$/ { sub(/:$/, "", $1); print $1 }' "$workflow/build.yml" | paste -sd' ' -)"
 same "text check: build.yml's jobs are the pack, the checks beside each other and the proof" "$build_jobs" \
-  "pack applications release-flow observability discord analysers template-tests proof"
-same "text check: build.yml runs scripts/pack.sh once" "$(grep -c 'scripts/pack.sh' "$workflow/build.yml")" 1
-same "text check: only the pack job packs" "$(grep -c 'scripts/pack.sh' <<<"$(job_block build.yml pack)")" 1
+  "pack advisories applications release-flow observability discord analysers template-tests proof"
+advisories_job="$(job_block build.yml advisories)"
+text_check "the advisory check runs on the schedule alone and waits for no job, so a proven tree is checked too" \
+  has_all "$advisories_job" "    if: github.event_name == 'schedule'" "scripts/check-advisories.sh templates/WebApi samples/Todo"
+same "text check: and no job waits for it, since the proof job refuses a skipped one" "$(grep -cE '^    needs:.*advisories' "$workflow/build.yml")$(grep -c '^    needs:' <<<"$advisories_job" || true)" "00"
+same "text check: only the pack job packs for the checks beside it, and the advisory check for itself" \
+  "$(grep -c 'scripts/pack.sh' "$workflow/build.yml") $(grep -c 'scripts/pack.sh' <<<"$(job_block build.yml pack)") $(grep -c 'scripts/pack.sh' <<<"$advisories_job")" "2 1 1"
 same "text check: the pack job looks for the proof before it packs" \
-  "$(grep -oE 'scripts/proof.sh find|scripts/pack.sh' "$workflow/build.yml" | paste -sd' ' -)" "scripts/proof.sh find scripts/pack.sh"
+  "$(grep -oE 'scripts/proof.sh find|scripts/pack.sh' <<<"$(job_block build.yml pack)" | paste -sd' ' -)" "scripts/proof.sh find scripts/pack.sh"
 same "text check: every step of the pack job after the lookup runs only when the tree is unproven" \
   "$(job_block build.yml pack | awk '/^      - / { if (step != "") print step; step = $0; next } { step = step " " $0 } END { print step }' | tail -n +4 | grep -vF "if: steps.find.outputs.proven == 'false'" || true)" ""
 checks="applications release-flow observability discord analysers template-tests"
@@ -1524,12 +1650,14 @@ suites="$(sed '/^$/d' <<<"$suites")"
 text_check "build.yml's check jobs have at least ten steps that check, build or test" test "$(count_lines "$suites")" -ge 10
 same "text check: each of them reports whatever failed before it in its job, so its if: names !cancelled()" "$(grep -vF "if: \${{ !cancelled() && " <<<"$suites" || true)" ""
 same "text check: build.yml runs each suite in one job" \
-  "$(grep -oE 'check-dotnet-major.sh|check-pins.sh|check-stamped-ci-restores.sh|release-flow.sh|working-directory: [A-Za-z./]+' "$workflow/build.yml" | sed 's/^working-directory: //' | paste -sd' ' -)" \
+  "$(grep -oE 'check-dotnet-major.sh|check-pins.sh|check-stamped-ci-restores.sh|release-flow.sh|working-directory: [A-Za-z./]+' <<<"$(for check in $checks; do job_block build.yml "$check"; done)" | sed 's/^working-directory: //' | paste -sd' ' -)" \
   "check-dotnet-major.sh check-pins.sh check-stamped-ci-restores.sh templates/WebApi samples/Todo release-flow.sh tests/BdeDev.Observability.Tests tests/BdeDev.Discord.Tests tests/BdeDev.Build.Analyzers.Tests tests/BdeDev.Ownership.Tests tests/BdeDev.Templates.Tests tests/BdeDev.Templates.Tests"
+same "text check: the job that tests the sample builds its image from the same pack, whatever failed before it" \
+  "$(job_block build.yml applications | grep -B1 -F "run: docker build --build-context repository=. -f samples/Todo/src/Todo.Api/Dockerfile samples/Todo" | grep -cF "if: \${{ !cancelled() && steps.pack.outcome == 'success' }}" || true)" 1
 text_check "build.yml resolves the commit once, in the pack job, which hands it over" \
   has_all "$(job_block build.yml pack)" "ref: \${{ inputs.ref }}" "commit: \${{ steps.find.outputs.commit }}" "commit=\$(git rev-parse HEAD)"
-same "text check: every other job checks out that commit and never the ref it came from" \
-  "$(grep -cF "ref: \${{ inputs.ref }}" "$workflow/build.yml") $(grep -cF "ref: \${{ needs.pack.outputs.commit }}" "$workflow/build.yml") $(grep -c 'uses: actions/checkout@' "$workflow/build.yml")" "1 7 8"
+same "text check: every job that checks the pack, and the proof job, check out that commit and never the ref it came from" \
+  "$(grep -cF "ref: \${{ inputs.ref }}" "$workflow/build.yml") $(grep -cF "ref: \${{ needs.pack.outputs.commit }}" "$workflow/build.yml") $(grep -c 'uses: actions/checkout@' "$workflow/build.yml") $(grep -c 'uses: actions/checkout@' <<<"$advisories_job")" "1 7 9 1"
 workers_job="$(job_block build.yml template-tests)"
 text_check "one red worker stops no other, and each runs the share shards.sh gives it" \
   has_all "$workers_job" "fail-fast: false" "WORKERS: \${{ strategy.job-total }}" "shards.sh assign TestResults/cases.txt \"\$WORKER\" \"\$WORKERS\" > TestResults/assigned.txt" "BDEDEV_TEMPLATE_TESTS_CASES: \${{ github.workspace }}/tests/BdeDev.Templates.Tests/TestResults/assigned.txt"
@@ -1540,7 +1668,7 @@ text_check "build.yml runs the full layer for the branch Renovate gives renovate
 text_check "build.yml runs the full layer on the schedule, for a caller that asks and for the label full-layer" \
   has_all "$layer_rule" "github.event_name == 'schedule'" "inputs.full_layer" "contains(github.event.pull_request.labels.*.name, 'full-layer')"
 proof_job="$(job_block build.yml proof)"
-text_check "the proof job waits for every other job" grep -qxF "    needs: [${build_jobs// proof/}]" <<<"$(sed '/needs:/s/, / /g' <<<"$proof_job")"
+text_check "the proof job waits for the pack and every job that checks it" grep -qxF "    needs: [pack $checks]" <<<"$(sed '/needs:/s/, / /g' <<<"$proof_job")"
 same "text check: the proof job puts the reports together, checks every job passed, then records" \
   "$(grep -oE 'shards.sh merge|select\(.value.result != "success"\)|proof.sh record|path: proof-output/' <<<"$proof_job" | paste -sd' ' -)" \
   "shards.sh merge select(.value.result != \"success\") proof.sh record path: proof-output/"

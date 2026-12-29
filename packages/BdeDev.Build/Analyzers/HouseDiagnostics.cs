@@ -101,6 +101,11 @@ public static class HouseDiagnostics
         "Raw SQL text is a compile-time constant",
         "Pass constant SQL text to {0}: write the query with {1} and put each value in an interpolation hole, which EF sends as a parameter, instead of building the text at run time");
 
+    public static readonly DiagnosticDescriptor AdvisoryAuditTurnedDown = EndRule(
+        "BDE0023",
+        "The package advisory audit stays on",
+        "{0} turns the package advisory audit down: remove it, because the audit covers every package at every severity (NuGetAudit true, NuGetAuditLevel low, NuGetAuditMode all) and a high or critical advisory stays an error; bump the package an advisory names, or pin the patched version of a transitive one");
+
     private static DiagnosticDescriptor Rule(string id, string title, string message) =>
         new(id, title, message, Category, DiagnosticSeverity.Error, isEnabledByDefault: true,
             customTags: WellKnownDiagnosticTags.NotConfigurable);
