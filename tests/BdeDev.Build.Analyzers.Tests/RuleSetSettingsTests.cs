@@ -98,6 +98,30 @@ public sealed class RuleSetSettingsTests
     public async Task SettingsAtOrAboveTheFloorInAServiceFileBuild(string element) =>
         Assert.Empty(await Analyze(new HouseProject().AdditionalFile(ProjectFile, Project(element), "MSBuild")));
 
+    [Theory]
+    [InlineData("<AnalysisLevel>latest</AnalysisLevel><AnalysisMode>All</AnalysisMode>")]
+    [InlineData("<AnalysisMode>Recommended</AnalysisMode><AnalysisLevel>latest</AnalysisLevel>")]
+    [InlineData("<AnalysisLevelSecurity>latest</AnalysisLevelSecurity><AnalysisModeSecurity>All</AnalysisModeSecurity>")]
+    public async Task ALevelInAServiceFileIsReadWithItsModeBesideIt(string elements) =>
+        Assert.Empty(await Analyze(new HouseProject().AdditionalFile(ProjectFile, Project(elements), "MSBuild")));
+
+    [Fact]
+    public async Task ALevelInOneFileIsReadWithTheModeAnotherSets() =>
+        Assert.Empty(await Analyze(new HouseProject()
+            .Setting("AnalysisLevel", "latest")
+            .Setting("AnalysisMode", "All")
+            .AdditionalFile(ProjectFile, Project("<AnalysisLevel>latest</AnalysisLevel>"), "MSBuild")));
+
+    [Theory]
+    [InlineData("<AnalysisLevel>latest</AnalysisLevel><AnalysisModeSecurity>All</AnalysisModeSecurity>")]
+    [InlineData("<AnalysisLevel>latest-minimum</AnalysisLevel><AnalysisMode>All</AnalysisMode>")]
+    public async Task AModeThatDoesNotReachTheLevelLeavesItLowered(string elements)
+    {
+        var diagnostics = await Analyze(new HouseProject().AdditionalFile(ProjectFile, Project(elements), "MSBuild"));
+
+        Assert.Contains("AnalysisLevel '", Found.Single(diagnostics, "BDE0017").GetMessage(CultureInfo.InvariantCulture), StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task ASettingFoundInAFileIsNotReportedTwice()
     {

@@ -40,6 +40,7 @@ non_shipping=(
   scripts/tag-still.sh
   scripts/take-pack.sh
   scripts/template-combinations.sh
+  scripts/urgent-renovate.sh
 )
 
 shipping_pathspec=(.)

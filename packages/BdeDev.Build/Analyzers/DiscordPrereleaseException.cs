@@ -11,5 +11,5 @@ internal static class DiscordPrereleaseException
     internal static bool Is(string path, XElement noWarn) =>
         string.Equals(Path.GetFileName(path), File, StringComparison.Ordinal)
         && string.Equals((string?)noWarn.Attribute("Condition"), OnlyForDiscord, StringComparison.Ordinal)
-        && string.Equals(noWarn.Value, PrereleaseDependency, StringComparison.Ordinal);
+        && string.Equals(noWarn.Value, PrereleaseDependency, StringComparison.OrdinalIgnoreCase);
 }

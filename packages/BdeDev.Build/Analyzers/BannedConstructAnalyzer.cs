@@ -31,7 +31,7 @@ public sealed class BannedConstructAnalyzer : DiagnosticAnalyzer
         context.RegisterCompilationStartAction(start =>
         {
             var isTest = HouseScope.IsTestProject(start.Compilation);
-            var isBdeDevPackage = HouseScope.IsBdeDevPackage(start.Compilation);
+            var isBdeDevPackage = HouseScope.IsBdeDevPackage(start.Compilation, start.Options);
             var applicable = _list.Where(entry => entry.AppliesTo(isTest, isBdeDevPackage)).ToImmutableArray();
             var members = applicable.Where(entry => entry.Kind == BannedKind.Member).ToImmutableArray();
             var types = applicable.Where(entry => entry.Kind is BannedKind.DeclaredTypeSuffix or BannedKind.GenericType).ToImmutableArray();

@@ -104,7 +104,7 @@ public static class HouseDiagnostics
     public static readonly DiagnosticDescriptor AdvisoryAuditTurnedDown = EndRule(
         "BDE0023",
         "The package advisory audit stays on",
-        "{0} turns the package advisory audit down: remove it, because the audit covers every package at every severity (NuGetAudit true, NuGetAuditLevel low, NuGetAuditMode all) and a high or critical advisory stays an error; bump the package an advisory names, or pin the patched version of a transitive one");
+        "{0} turns the package advisory audit down: {1}, because the audit covers every package at every severity (NuGetAudit true, NuGetAuditLevel low, NuGetAuditMode all) and a high or critical advisory stays an error; bump the package an advisory names, or pin the patched version of a transitive one");
 
     private static DiagnosticDescriptor Rule(string id, string title, string message) =>
         new(id, title, message, Category, DiagnosticSeverity.Error, isEnabledByDefault: true,

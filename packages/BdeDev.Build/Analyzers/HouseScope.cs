@@ -9,6 +9,7 @@ internal static class HouseScope
     internal const string RulesKey = "build_property.BdeDevHouseRules";
     internal const string IntermediateOutputKey = "build_property.BdeDevIntermediateOutputPath";
     internal const string ProjectReferencesKey = "build_property.BdeDevProjectReferences";
+    internal const string PackageVersionKey = "build_property.BdeDevVersion";
     internal const string HandWrittenKey = "build_metadata.Compile.BdeDevHandWritten";
     internal const string HouseInputKey = "build_metadata.AdditionalFiles.BdeDevHouseInput";
 
@@ -33,8 +34,10 @@ internal static class HouseScope
     internal static bool IsTestProject(Compilation compilation) =>
         compilation.ReferencedAssemblyNames.Any(identity => identity.Name.StartsWith("xunit", StringComparison.OrdinalIgnoreCase));
 
-    internal static bool IsBdeDevPackage(Compilation compilation) =>
-        compilation.AssemblyName?.StartsWith("BdeDev.", StringComparison.Ordinal) == true;
+    internal static bool IsBdeDevPackage(Compilation compilation, AnalyzerOptions options) =>
+        compilation.AssemblyName?.StartsWith("BdeDev.", StringComparison.Ordinal) == true
+        && options.AnalyzerConfigOptionsProvider.GlobalOptions.TryGetValue(PackageVersionKey, out var version)
+        && version.Trim().Length > 0;
 
     internal static bool IsExternallyVisible(ISymbol symbol)
     {

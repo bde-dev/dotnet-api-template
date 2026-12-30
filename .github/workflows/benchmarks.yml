@@ -37,7 +37,9 @@ jobs:
 
       - name: Build (warnings are errors)
         working-directory: probe
-        run: dotnet build -c Release -warnaserror
+        run: |
+          dotnet restore
+          dotnet build -c Release --no-restore -warnaserror
 
       - name: Run the exemplar as a dry job
         working-directory: probe

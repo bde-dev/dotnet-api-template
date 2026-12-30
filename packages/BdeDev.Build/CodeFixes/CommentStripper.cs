@@ -108,8 +108,8 @@ internal static class CommentStripper
                 before = builder[builder.Length - 1];
             }
 
-            var joinsWords = IsWordChar(before) && IsWordChar(after);
-            if (char.IsWhiteSpace(before) || !joinsWords)
+            var joinsTokens = (IsWordChar(before) && IsWordChar(after)) || (IsOperatorChar(before) && IsOperatorChar(after));
+            if (char.IsWhiteSpace(before) || !joinsTokens)
             {
                 position = next;
             }
@@ -132,6 +132,8 @@ internal static class CommentStripper
     }
 
     private static bool IsWordChar(char character) => char.IsLetterOrDigit(character) || character is '_' or '@';
+
+    private static bool IsOperatorChar(char character) => "+-*/%&|^!=<>?:~".IndexOf(character) >= 0;
 
     private sealed class KeptLine(string content, string lineBreak, bool isBlank)
     {

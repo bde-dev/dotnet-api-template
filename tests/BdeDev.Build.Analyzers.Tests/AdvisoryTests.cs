@@ -22,6 +22,9 @@ public sealed class AdvisoryTests : IDisposable
 
     private const string Suppression = $"""<NuGetAuditSuppress Include="{NewtonsoftAdvisory}" />""";
 
+    private const string NuGetOrg = "<add key=\"nuget.org\" value=\"https://api.nuget.org/v3/index.json\" />";
+    private const string Folder = "<add key=\"folder\" value=\"folder\" />";
+
     private static readonly string[] _turnedDown =
     [
         "NuGetAudit 'false'",
@@ -69,6 +72,155 @@ public sealed class AdvisoryTests : IDisposable
         Assert.True(restore.ExitCode == 0, restore.Output);
         Assert.NotEqual(0, build.ExitCode);
         Assert.Contains("NoWarn (NU1903)", Assert.Single(build.Errors("BDE0004")), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("NuGetAudit=false", "NuGetAudit 'false'")]
+    [InlineData("NuGetAuditLevel=critical", "NuGetAuditLevel 'critical'")]
+    [InlineData("NuGetAuditMode=direct", "NuGetAuditMode 'direct'")]
+    [InlineData("NoWarn=NU1903", "NU1903")]
+    public async Task AuditTurnedDownByASwitchTheRestoreAloneWasGivenFailsTheBuild(string property, string named)
+    {
+        _fixture.Project("Fixture.Api").Write("Fixture.Api/Clock.cs", Clock);
+
+        var quiet = await _fixture.DotNetAsync(TestContext.Current.CancellationToken, "restore", "Fixture.Api/Fixture.Api.csproj", "-p:" + property);
+        var refused = await _fixture.DotNetAsync(TestContext.Current.CancellationToken, "build", "Fixture.Api/Fixture.Api.csproj", "--no-restore", "-warnaserror");
+        var restored = await _fixture.BuildAsync("Fixture.Api", TestContext.Current.CancellationToken);
+
+        Assert.True(quiet.ExitCode == 0, quiet.Output);
+        AssertTheRestoreIsRefused(refused, named);
+        Assert.True(restored.ExitCode == 0, restored.Output);
+    }
+
+    [Theory]
+    [InlineData("<PropertyGroup Condition=\"'$(MSBuildIsRestoring)' == 'true'\"><NuGetAudit>false</NuGetAudit></PropertyGroup>", "NuGetAudit 'false'")]
+    [InlineData("<ItemGroup Condition=\"'$(MSBuildIsRestoring)' == 'true'\"><NuGetAuditSuppress Include=\"https://github.com/advisories/GHSA-5crp-9r3c-p9vr\" /></ItemGroup>", "https://github.com/advisories/GHSA-5crp-9r3c-p9vr")]
+    [InlineData("<ItemDefinitionGroup Condition=\"'$(MSBuildIsRestoring)' == 'true'\"><PackageReference><NoWarn>NU1903</NoWarn></PackageReference></ItemDefinitionGroup>", "NU1903")]
+    public async Task AuditTurnedDownOnlyWhileRestoringByAFileNoRuleReadsHidesNoHighAdvisory(string quietly, string named)
+    {
+        using var elsewhere = new BuildFixture();
+        elsewhere.Write("outside.props", $"<Project>{quietly}</Project>");
+        _fixture.Write("audit.xml", $"<Project>{quietly}</Project>");
+        foreach (var imported in new[] { "audit.xml", Path.Combine(elsewhere.Root, "outside.props") })
+        {
+            _fixture
+                .Write("Directory.Build.props", $"""<Project><Import Project="{imported}" /></Project>""")
+                .Project("Fixture.Api", items: Reference("Newtonsoft.Json", "12.0.1"))
+                .Write("Fixture.Api/Clock.cs", Clock);
+
+            var restore = await _fixture.DotNetAsync(TestContext.Current.CancellationToken, "restore", "Fixture.Api/Fixture.Api.csproj");
+            var build = await _fixture.DotNetAsync(TestContext.Current.CancellationToken, "build", "Fixture.Api/Fixture.Api.csproj", "--no-restore", "-warnaserror");
+
+            AssertAdvisoriesWereRead(restore);
+            Assert.True(restore.ExitCode == 0, restore.Output);
+            AssertTheRestoreIsRefused(build, named);
+        }
+    }
+
+    [Fact]
+    public async Task ARestoreWhoseRecordNamesNoAuditFailsTheBuild()
+    {
+        _fixture.Project("Fixture.Api").Write("Fixture.Api/Clock.cs", Clock);
+        var restore = await _fixture.DotNetAsync(TestContext.Current.CancellationToken, "restore", "Fixture.Api/Fixture.Api.csproj");
+        var record = Path.Combine(_fixture.Root, "Fixture.Api", "obj", "project.assets.json");
+        await File.WriteAllTextAsync(
+            record,
+            (await File.ReadAllTextAsync(record, TestContext.Current.CancellationToken)).Replace("restoreAuditProperties", "renamed", StringComparison.Ordinal),
+            TestContext.Current.CancellationToken);
+
+        var build = await _fixture.DotNetAsync(TestContext.Current.CancellationToken, "build", "Fixture.Api/Fixture.Api.csproj", "--no-restore");
+
+        Assert.True(restore.ExitCode == 0, restore.Output);
+        AssertTheRestoreIsRefused(build, "NuGetAudit ''");
+    }
+
+    [Fact]
+    public async Task AHighAdvisoryFailsAServiceWhosePackageSourcesCarryNoAdvisoryData()
+    {
+        _fixture.Project("Fixture.Api", items: Reference("Newtonsoft.Json", "12.0.1")).Write("Fixture.Api/Clock.cs", Clock);
+        var filled = await _fixture.DotNetAsync(TestContext.Current.CancellationToken, "restore", "Fixture.Api/Fixture.Api.csproj");
+        var mirror = Directory.CreateDirectory(Path.Combine(_fixture.Root, "mirror")).FullName;
+        _fixture.Write("nuget.config", BuildFixture.StampedNuGetConfigOn(mirror));
+
+        var restore = await _fixture.DotNetAsync(TestContext.Current.CancellationToken, "restore", "Fixture.Api/Fixture.Api.csproj", "--force");
+        var build = await _fixture.DotNetAsync(TestContext.Current.CancellationToken, "build", "Fixture.Api/Fixture.Api.csproj", "--no-restore", "-warnaserror");
+
+        AssertAdvisoriesWereRead(filled);
+        AssertAdvisoriesWereRead(restore);
+        Assert.NotEqual(0, build.ExitCode);
+        Assert.Contains(build.Errors("NU1903"), line => line.Contains("'Newtonsoft.Json' 12.0.1", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task AnOlderFrameworkIsToldToSetTheAuditModeItsSdkLeavesAtDirect()
+    {
+        const string olderFramework = "<TargetFramework>netstandard2.0</TargetFramework><LangVersion>latest</LangVersion>";
+        _fixture.Project("Fixture.Api", properties: olderFramework).Write("Fixture.Api/Clock.cs", Clock);
+        var refused = await _fixture.BuildAsync("Fixture.Api", TestContext.Current.CancellationToken);
+        _fixture.Project("Fixture.Api", properties: olderFramework + "<NuGetAuditMode>all</NuGetAuditMode>");
+        var built = await _fixture.BuildAsync("Fixture.Api", TestContext.Current.CancellationToken);
+
+        Assert.True(refused.Errors(AuditRule).Count == 1, refused.Output);
+        var refusal = refused.Errors(AuditRule)[0];
+        Assert.Contains("NuGetAuditMode 'direct' turns the package advisory audit down: add <NuGetAuditMode>all</NuGetAuditMode>", refusal, StringComparison.Ordinal);
+        Assert.DoesNotContain("remove it", refusal, StringComparison.Ordinal);
+        Assert.True(built.ExitCode == 0, built.Output);
+        Assert.Equal(0, built.Warnings);
+    }
+
+    [Fact]
+    public async Task ARestoreOfDirectPackagesOnlyIsToldToSetTheAuditMode()
+    {
+        _fixture.Project("Fixture.Api").Write("Fixture.Api/Clock.cs", Clock);
+
+        await _fixture.DotNetAsync(TestContext.Current.CancellationToken, "restore", "Fixture.Api/Fixture.Api.csproj", "-p:NuGetAuditMode=direct");
+        var build = await _fixture.DotNetAsync(TestContext.Current.CancellationToken, "build", "Fixture.Api/Fixture.Api.csproj", "--no-restore");
+
+        AssertTheRestoreIsRefused(build, "Add <NuGetAuditMode>all</NuGetAuditMode>");
+    }
+
+    [Fact]
+    public async Task AnAuditSourceWithNoAdvisoryDataFailsTheBuild()
+    {
+        WithSources(NuGetOrg, $"<auditSources><clear />{Folder}</auditSources>").Project("Fixture.Api", items: Reference("Newtonsoft.Json", "12.0.1")).Write("Fixture.Api/Clock.cs", Clock);
+
+        var result = await _fixture.BuildAsync("Fixture.Api", TestContext.Current.CancellationToken);
+
+        Assert.NotEqual(0, result.ExitCode);
+        Assert.Contains(result.Errors("NU1905"), line => line.Contains("'folder'", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(NuGetOrg, "")]
+    [InlineData(NuGetOrg + Folder, "")]
+    [InlineData(NuGetOrg + Folder, "<auditSources><clear /></auditSources>")]
+    [InlineData(NuGetOrg + Folder, "<auditSources><clear />" + NuGetOrg + "</auditSources>")]
+    [InlineData(Folder, "<auditSources><clear /><!-- the mirror has none -->" + NuGetOrg + "</auditSources>")]
+    public async Task ACleanServiceWithAnAdvisorySourceBuildsWhateverItsOtherFeedsCarry(string packageSources, string auditSources)
+    {
+        WithSources(packageSources, auditSources).Project("Fixture.Api").Write("Fixture.Api/Clock.cs", Clock);
+
+        var result = await _fixture.BuildAsync("Fixture.Api", TestContext.Current.CancellationToken);
+
+        Assert.True(result.ExitCode == 0, result.Output);
+        Assert.Equal(0, result.Warnings);
+    }
+
+    [Theory]
+    [InlineData("", "")]
+    [InlineData("<auditSources><clear /></auditSources>", "<configuration><auditSources><clear />" + NuGetOrg + "</auditSources></configuration>")]
+    [InlineData("<!-- <auditSources>" + NuGetOrg + "</auditSources> -->", "")]
+    public async Task AuditTurnedDownByHavingNoAdvisorySourceAtAllFailsTheBuild(string auditSources, string furtherConfig)
+    {
+        WithSources(Folder, auditSources).Project("Fixture.Api").Write("Fixture.Api/Clock.cs", Clock);
+        if (furtherConfig.Length > 0)
+        {
+            _fixture.Write("Fixture.Api/nuget.config", BuildFixture.NuGetConfig(Folder, auditSources)).Write("nuget.config", furtherConfig);
+        }
+
+        var result = await _fixture.BuildAsync("Fixture.Api", TestContext.Current.CancellationToken);
+
+        AssertTheRestoreIsRefused(result, "neither nuget.org nor an audit source");
     }
 
     [Fact]
@@ -190,6 +342,23 @@ public sealed class AdvisoryTests : IDisposable
 
     private static string Reference(string package, string version, string attribute = "", string child = "") =>
         $"""<PackageReference Include="{package}" Version="{version}" {attribute}>{child}</PackageReference>""";
+
+    private BuildFixture WithSources(string packageSources, string auditSources)
+    {
+        foreach (var folder in new[] { "folder", "Fixture.Api/folder" })
+        {
+            Directory.CreateDirectory(Path.Combine(_fixture.Root, folder));
+        }
+
+        return _fixture.Write("nuget.config", BuildFixture.NuGetConfig(packageSources, auditSources));
+    }
+
+    private static void AssertTheRestoreIsRefused(BuildFixture.BuildResult build, string named)
+    {
+        Assert.NotEqual(0, build.ExitCode);
+        var refusal = Assert.Single(build.Errors(AuditRule), line => line.Contains("The restore of Fixture.Api", StringComparison.Ordinal));
+        Assert.Contains(named, refusal, StringComparison.Ordinal);
+    }
 
     private static void AssertAdvisoriesWereRead(BuildFixture.BuildResult result)
     {

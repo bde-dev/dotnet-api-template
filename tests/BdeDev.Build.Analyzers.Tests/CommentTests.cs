@@ -142,6 +142,7 @@ public sealed class CommentTests
     public async Task PackagesKeepDocCommentsOnExternallyVisibleApi()
     {
         var diagnostics = await new HouseProject("BdeDev.Testing")
+            .Setting("BdeDevVersion", "1.0.0")
             .Source("ApiFixture.cs", """
                 namespace BdeDev.Testing;
 
@@ -179,18 +180,22 @@ public sealed class CommentTests
     public async Task PackagesStillFailOnEveryOtherComment(string body)
     {
         var diagnostics = await new HouseProject("BdeDev.Testing")
+            .Setting("BdeDevVersion", "1.0.0")
             .Source("Fixture.cs", "namespace BdeDev.Testing;\n\n" + body)
             .AnalyzeAsync(new CommentAnalyzer(), TestContext.Current.CancellationToken);
 
         Assert.Equal(["BDE0001"], Found.Ids(diagnostics));
     }
 
-    [Fact]
-    public async Task OnlyAnAssemblyNamedBdeDevKeepsDocComments()
+    [Theory]
+    [InlineData("BdeDevious.Api", "1.0.0")]
+    [InlineData("BdeDev.Orders", "")]
+    public async Task OnlyAPackageOfThisRepositoryKeepsDocComments(string assemblyName, string packageVersion)
     {
-        var diagnostics = await new HouseProject("BdeDevious.Api")
+        var diagnostics = await new HouseProject(assemblyName)
+            .Setting("BdeDevVersion", packageVersion)
             .Source("Fixture.cs", """
-                namespace BdeDevious.Api;
+                namespace Fixtures;
 
                 /// <summary>Visible.</summary>
                 public sealed class Fixture { }
