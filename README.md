@@ -190,10 +190,10 @@ too, unless the service has such a file of its own.
 - Every `IEndpoint` is named in the route table class, `EndpointExtensions`, and every Wolverine
   handler is declared with `.Handler<T>()` or registered in a class called `Messaging`, as older
   stamps do. The rule catches the one that was forgotten: the type, one of its methods or an
-  instance has to be handed on, to a call, a collection or a variable, so a bare `nameof` or a
-  discarded `typeof` satisfies nothing. It does not follow where the value leads, so a
-  `.Handler<T>()` on routes no host uses still passes. It also refuses a method reached by
-  reflection, which does register: name the type in a call of its own there.
+  instance has to be put to use there, so a bare `nameof`, or a `typeof` or an instance whose
+  value is dropped, satisfies nothing. In doubt it accepts: it does not follow where the value
+  leads, so a `.Handler<T>()` on routes no host uses still passes. A type reached only through its
+  name written as text is refused, though it does register: name the type there.
 - The project's own namespaces are imported in `GlobalUsings.cs` only, and an `extension(...)`
   block holds extension properties or static members, never only instance methods.
 - SQL handed to EF as raw text, or to an ADO.NET command, is a compile-time constant
