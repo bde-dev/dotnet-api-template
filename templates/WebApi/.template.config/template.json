@@ -119,7 +119,7 @@
     "benchmarks": {
       "type": "parameter",
       "datatype": "bool",
-      "description": "Add a BenchmarkDotNet project (benchmarks/) to the solution; never part of dotnet test.",
+      "description": "Add a BenchmarkDotNet project (benchmarks/) to the solution; never part of dotnet test. Benchmarks run inside the host's own process: compare the numbers of one run with each other, not across runtimes.",
       "defaultValue": "false"
     }
   },

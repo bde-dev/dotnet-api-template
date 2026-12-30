@@ -341,6 +341,11 @@ changed, stamp the new version beside your project with the same name and symbol
     `sub` is missing or blank, also in a service that sets its own `JwtBearerOptions.Events`
     with `Configure`; one that sets `EventsType`, or replaces the events in a `PostConfigure`,
     loses that refusal and makes it itself.
+    `BdeDev.Benchmarks` runs every benchmark in the benchmark host's own process, because the
+    project BenchmarkDotNet would otherwise generate for each one breaks the house rules, and
+    BenchmarkDotNet knows no runtime newer than its own release. The benchmarks share one runtime,
+    its heap and what it has already compiled, so the numbers of one run compare with each other;
+    they are less isolated than a process each, and one run cannot compare two runtimes.
   - `BdeDev.Messaging.Contracts`: what a Contracts project needs to declare its messages
     (Wolverine's identity attributes), which live in `WolverineFx`, so a service that consumes the
     contracts takes that library and what it depends on, `Microsoft.Extensions.Hosting` and its
@@ -407,7 +412,7 @@ else: run `scripts/pack.sh` first, then `dotnet test` in the project's folder.
   from `template.json` and generated as their full product, with only the combinations that
   stamp the same project as another pruned, each stamped once beside that other and compared with
   it byte for byte; `--benchmarks` has one case, on the stamp with every
-  other symbol set. The default stamp also runs its own `FloorTests` in the default layer. Each case stamps from a custom hive the template is installed into from
+  other symbol set, which also runs the stamped benchmarks as a dry job and counts those that ran. The default stamp also runs its own `FloorTests` in the default layer. Each case stamps from a custom hive the template is installed into from
   `artifacts/`, checks the agent files with `scripts/check-agent-files.sh`, checks that every
   `BdeDev.*` version written in a stamped project file is the version of the pack and that no
   stamped file names `BdeDevVersion`, restores and builds with warnings as errors, then stamps the

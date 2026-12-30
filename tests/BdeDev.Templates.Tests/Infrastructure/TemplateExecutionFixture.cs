@@ -154,6 +154,17 @@ public sealed class TemplateExecutionFixture : IAsyncLifetime
         testResult.AssertSucceeded($"dotnet test --filter-class *.{testClass} in {project.RootPath}");
     }
 
+    internal async Task AssertEveryBenchmarkRunsAsync(Project project, int stampedBenchmarks, CancellationToken cancellationToken)
+    {
+        var benchmarks = Path.Combine("benchmarks", $"{project.Name}.Benchmarks");
+        var runResult = await WithSandboxRestore(new DotNetCommand(_buildTimeout, "run", "-c", "Release", "--project", benchmarks, "--", "--filter", "*", "-j", "Dry"))
+            .WithWorkingDirectory(project.RootPath)
+            .ExecuteAsync(OutputHelper, cancellationToken);
+
+        runResult.AssertSucceeded($"dotnet run -c Release --project {benchmarks} -- --filter * -j Dry in {project.RootPath}");
+        Assert.Contains($"executed benchmarks: {stampedBenchmarks}", runResult.StandardOutput, StringComparison.Ordinal);
+    }
+
     internal Task<TestCommandResult> FirstBuildAsync(Project project, CancellationToken cancellationToken) =>
         WithSandboxRestore(new DotNetCommand(_buildTimeout, "build", "-nologo"))
             .WithWorkingDirectory(project.RootPath)

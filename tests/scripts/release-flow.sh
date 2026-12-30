@@ -1449,6 +1449,8 @@ same "the README's config names the variable that holds the token, never the tok
 same "the README's install leaves nothing behind in the home folder" "$(find "$work/stranger" -type f)" ""
 same "text check: the README asks for no token but one limited to read:packages, and never writes one to NuGet's own config" \
   "$(grep -nE 'gh auth|nuget add source|clear-text' "$source_root/README.md" "$source_root/templates/WebApi/nuget.stamp.config" || true)" ""
+text_check "benchmarks.yml fails a run that executed no benchmark, whatever BenchmarkDotNet exits with" \
+  has_all "$(cat "$workflow/benchmarks.yml")" "set -o pipefail" "grep -qE 'executed benchmarks: [1-9]'"
 text_check "benchmarks.yml installs through canary-install.sh" grep -qF "bash repo/scripts/canary-install.sh" "$workflow/benchmarks.yml"
 same "text check: benchmarks.yml adds no NuGet source and installs no template itself" "$(grep -nE 'nuget add source|dotnet new install' "$workflow/benchmarks.yml" || true)" ""
 sources_of_own_packages() {
