@@ -154,13 +154,14 @@ public sealed class AdvisoryTests : IDisposable
     [Fact]
     public async Task AnOlderFrameworkIsToldToSetTheAuditModeItsSdkLeavesAtDirect()
     {
-        const string olderFramework = "<TargetFramework>netstandard2.0</TargetFramework>";
+        const string olderFramework = "<TargetFramework>netstandard2.0</TargetFramework><LangVersion>latest</LangVersion>";
         _fixture.Project("Fixture.Api", properties: olderFramework).Write("Fixture.Api/Clock.cs", Clock);
         var refused = await _fixture.BuildAsync("Fixture.Api", TestContext.Current.CancellationToken);
         _fixture.Project("Fixture.Api", properties: olderFramework + "<NuGetAuditMode>all</NuGetAuditMode>");
         var built = await _fixture.BuildAsync("Fixture.Api", TestContext.Current.CancellationToken);
 
-        var refusal = Assert.Single(refused.Errors(AuditRule));
+        Assert.True(refused.Errors(AuditRule).Count == 1, refused.Output);
+        var refusal = refused.Errors(AuditRule)[0];
         Assert.Contains("NuGetAuditMode 'direct' turns the package advisory audit down: add <NuGetAuditMode>all</NuGetAuditMode>", refusal, StringComparison.Ordinal);
         Assert.DoesNotContain("remove it", refusal, StringComparison.Ordinal);
         Assert.True(built.ExitCode == 0, built.Output);
