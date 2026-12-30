@@ -38,18 +38,20 @@ public sealed class CacheTests(ApiFixture fixture)
     }
 
 #if postgres
-    [Fact]
-    public async Task AFillThatAWriteOvertakesLeavesNothingStale()
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task AFillThatAWriteOvertakesLeavesNothingStale(int readsBeforeTheWrite)
     {
-        var afterTheNextRead = new AfterTheNextRead("todos");
+        var afterARead = new AfterARead("todos", readsBeforeTheWrite);
         using var host = fixture.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
-            services.ConfigureDbContext<AppDbContext>(options => options.AddInterceptors(afterTheNextRead))));
+            services.ConfigureDbContext<AppDbContext>(options => options.AddInterceptors(afterARead))));
         using var client = host.CreateClient();
         using var elsewhere = fixture.CreateClient();
         var created = await CreateAsync(client, "Overtake me");
         var todo = new Uri($"/todos/{created.Id}", UriKind.Relative);
         HttpStatusCode? completed = null;
-        afterTheNextRead.Do(async () =>
+        afterARead.Do(async () =>
         {
             using var response = await client.PutAsync(new Uri($"/todos/{created.Id}/complete", UriKind.Relative), content: null, TestContext.Current.CancellationToken);
             completed = response.StatusCode;
@@ -139,17 +141,19 @@ public sealed class CacheTests(ApiFixture fixture)
     }
 #if postgres
 
-    private sealed class AfterTheNextRead(string table) : DbCommandInterceptor
+    private sealed class AfterARead(string table, int reads) : DbCommandInterceptor
     {
         private Func<Task>? _write;
+        private int _seen;
 
         public void Do(Func<Task> write) => _write = write;
 
         public override async ValueTask<DbDataReader> ReaderExecutedAsync(
             DbCommand command, CommandExecutedEventData eventData, DbDataReader result, CancellationToken cancellationToken = default)
         {
-            if (command.CommandText.Contains($"FROM {table} ", StringComparison.Ordinal)
-                && Interlocked.Exchange(ref _write, value: null) is { } write)
+            if (_write is { } write
+                && command.CommandText.Contains($"FROM {table} ", StringComparison.Ordinal)
+                && Interlocked.Increment(ref _seen) == reads)
             {
                 await write();
             }
