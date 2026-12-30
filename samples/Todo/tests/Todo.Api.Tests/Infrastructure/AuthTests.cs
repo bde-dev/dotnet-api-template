@@ -99,16 +99,27 @@ public sealed class AuthTests(ApiFixture factory)
     }
 
     [Theory]
-    [InlineData("UseSecurityTokenValidators")]
-    [InlineData("TokenHandlers")]
-    public async Task AServiceWithItsOwnTokenValidationStillRejectsATokenWithoutASubject(string setBy)
+    [InlineData("the older validators")]
+    [InlineData("a handler in place of ours")]
+    [InlineData("a handler added after ours")]
+    public async Task AServiceWithItsOwnTokenValidationStillRejectsATokenWithoutASubject(string validation)
     {
         using var host = factory.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
             services.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, options =>
             {
-                options.UseSecurityTokenValidators = string.Equals(setBy, "UseSecurityTokenValidators", StringComparison.Ordinal);
-                options.TokenHandlers.Clear();
-                options.TokenHandlers.Add(new JsonWebTokenHandler { MapInboundClaims = false });
+                switch (validation)
+                {
+                    case "the older validators":
+                        options.UseSecurityTokenValidators = true;
+                        break;
+                    case "a handler in place of ours":
+                        options.TokenHandlers.Clear();
+                        options.TokenHandlers.Add(new JsonWebTokenHandler { MapInboundClaims = false });
+                        break;
+                    default:
+                        options.TokenHandlers.Add(new JsonWebTokenHandler { MapInboundClaims = false });
+                        break;
+                }
             })));
         using var named = host.CreateClient();
         using var nameless = host.CreateClient().UseBearer(TokenWithSubject(factory.Jwt, subject: null));

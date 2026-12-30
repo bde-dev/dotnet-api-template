@@ -18,10 +18,10 @@ public static class AuthExtensions
     /// that does not allow anonymous access, and declares the bearer scheme in every OpenAPI document.
     /// A token whose <c>sub</c> claim is missing or blank names no caller and is refused as an invalid token.
     /// Two checks refuse it, one in <see cref="JwtBearerOptions.TokenHandlers"/> and one in
-    /// <see cref="JwtBearerEvents.OnTokenValidated"/>, so a service that replaces either keeps the other. A token gets past
+    /// <see cref="JwtBearerEvents.OnTokenValidated"/>, so a service that steps around either keeps the other. A token gets past
     /// both only in a service whose own events accept the caller in <see cref="JwtBearerEvents.OnMessageReceived"/> or
     /// <see cref="JwtBearerEvents.OnAuthenticationFailed"/>, or in one that steps around both at once: it turns on
-    /// <see cref="JwtBearerOptions.UseSecurityTokenValidators"/> or replaces the handlers in a <c>PostConfigure</c>, and its
+    /// <see cref="JwtBearerOptions.UseSecurityTokenValidators"/>, or adds or replaces a handler in a <c>PostConfigure</c>, and its
     /// events are named by <c>EventsType</c>, replaced in a <c>PostConfigure</c>, or override <c>TokenValidated</c> without
     /// calling the base.
     /// </summary>
