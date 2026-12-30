@@ -99,6 +99,29 @@ public sealed class AuthTests(ApiFixture factory)
     }
 
     [Theory]
+    [InlineData("UseSecurityTokenValidators")]
+    [InlineData("TokenHandlers")]
+    public async Task AServiceWithItsOwnTokenValidationStillRejectsATokenWithoutASubject(string setBy)
+    {
+        using var host = factory.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
+            services.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, options =>
+            {
+                options.UseSecurityTokenValidators = string.Equals(setBy, "UseSecurityTokenValidators", StringComparison.Ordinal);
+                options.TokenHandlers.Clear();
+                options.TokenHandlers.Add(new JsonWebTokenHandler { MapInboundClaims = false });
+            })));
+        using var named = host.CreateClient();
+        using var nameless = host.CreateClient().UseBearer(TokenWithSubject(factory.Jwt, subject: null));
+
+        using var accepted = await named.GetAsync(_me, TestContext.Current.CancellationToken);
+        using var refused = await nameless.GetAsync(_me, TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.OK, accepted.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, refused.StatusCode);
+        Assert.Contains(refused.Headers.WwwAuthenticate, h => h.Parameter?.Contains("invalid_token", StringComparison.Ordinal) == true);
+    }
+
+    [Theory]
     [InlineData("/health/live")]
     [InlineData("/health/ready")]
     public async Task HealthIsAnonymous(string path)

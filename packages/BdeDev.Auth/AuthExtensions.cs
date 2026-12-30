@@ -17,11 +17,13 @@ public static class AuthExtensions
     /// authority (or signing keys) and an audience, requires an authenticated caller on every endpoint
     /// that does not allow anonymous access, and declares the bearer scheme in every OpenAPI document.
     /// A token whose <c>sub</c> claim is missing or blank names no caller and is refused as an invalid token.
-    /// The refusal is part of validating the token, so a service's own <see cref="JwtBearerEvents"/> cannot switch it off,
-    /// unless <see cref="JwtBearerEvents.OnMessageReceived"/> or <see cref="JwtBearerEvents.OnAuthenticationFailed"/> accepts the
-    /// caller itself. A service that replaces
-    /// <see cref="JwtBearerOptions.TokenHandlers"/> in a <c>PostConfigure</c> of its own, or turns on
-    /// <see cref="JwtBearerOptions.UseSecurityTokenValidators"/>, loses it and refuses such tokens itself.
+    /// Two checks refuse it, one in <see cref="JwtBearerOptions.TokenHandlers"/> and one in
+    /// <see cref="JwtBearerEvents.OnTokenValidated"/>, so a service that replaces either keeps the other. A token gets past
+    /// both only in a service whose own events accept the caller in <see cref="JwtBearerEvents.OnMessageReceived"/> or
+    /// <see cref="JwtBearerEvents.OnAuthenticationFailed"/>, or in one that steps around both at once: it turns on
+    /// <see cref="JwtBearerOptions.UseSecurityTokenValidators"/> or replaces the handlers in a <c>PostConfigure</c>, and its
+    /// events are named by <c>EventsType</c>, replaced in a <c>PostConfigure</c>, or override <c>TokenValidated</c> without
+    /// calling the base.
     /// </summary>
     /// <param name="builder">The application builder.</param>
     public static WebApplicationBuilder AddAuth(this WebApplicationBuilder builder)
@@ -52,6 +54,19 @@ public static class AuthExtensions
         {
             options.TokenHandlers[i] = new SubjectRequiringTokenHandler(options.TokenHandlers[i]);
         }
+
+        options.Events ??= new JwtBearerEvents();
+        var next = options.Events.OnTokenValidated;
+        options.Events.OnTokenValidated = context =>
+        {
+            if (string.IsNullOrWhiteSpace(context.Principal?.FindFirst("sub")?.Value))
+            {
+                context.Fail("The token carries no sub claim.");
+                return Task.CompletedTask;
+            }
+
+            return next(context);
+        };
     }
 
     private static bool HasSigningKey(JwtBearerOptions options) =>

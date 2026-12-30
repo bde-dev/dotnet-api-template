@@ -365,9 +365,9 @@ changed, stamp the new version beside your project with the same name and symbol
     `BdeDev.Data.Postgres`'s `AddDatabase` always registers the context's options as a
     singleton, on every stamp with a database, because a message bus builds contexts outside
     a request; the context itself stays scoped. `BdeDev.Auth` answers 401 to a token whose
-    `sub` is missing or blank, unless the service's own bearer events accept it; one that replaces the
-    `TokenHandlers` in a `PostConfigure`, or turns on `UseSecurityTokenValidators`, loses that
-    refusal and makes it itself.
+    `sub` is missing or blank. One check sits in the token handlers and one in the bearer events, so a
+    service that replaces either keeps the other; a service that replaces both, or whose own events
+    accept the caller themselves, makes that refusal itself.
     `BdeDev.Benchmarks` runs every benchmark in the benchmark host's own process, because the
     project BenchmarkDotNet would otherwise generate for each one breaks the house rules, and
     BenchmarkDotNet knows no runtime newer than its own release. The benchmarks share one runtime,
