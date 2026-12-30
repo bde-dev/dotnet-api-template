@@ -60,7 +60,12 @@ internal sealed partial class GatewayLifecycle(
         }
 
         client.Disconnect += ReportASessionDiscordEndedAsync;
-        await ConnectAsync(stoppingToken);
+        if (!await ConnectAsync(stoppingToken))
+        {
+            LogGaveUp(logger);
+            return;
+        }
+
         await connection.FirstSession.WaitAsync(stoppingToken);
         await endpoint.WarnWhenDiscordSendsInteractionsElsewhereAsync(stoppingToken);
     }
@@ -107,21 +112,21 @@ internal sealed partial class GatewayLifecycle(
         await started.Task.WaitAsync(stoppingToken);
     }
 
-    private async Task ConnectAsync(CancellationToken stoppingToken)
+    private async Task<bool> ConnectAsync(CancellationToken stoppingToken)
     {
-        var strategy = options.Value.ReconnectStrategy ?? new ReconnectStrategy();
-        foreach (var delay in strategy.GetDelays())
+        var retries = options.Value.ReconnectStrategy ?? new ReconnectStrategy();
+        foreach (var delay in retries.GetDelays().Prepend(TimeSpan.Zero))
         {
             await Task.Delay(delay, stoppingToken);
             if (_discordEndedTheSession)
             {
-                return;
+                return true;
             }
 
             try
             {
                 await client.StartAsync(cancellationToken: stoppingToken);
-                return;
+                return true;
             }
             catch (Exception exception) when (!stoppingToken.IsCancellationRequested)
             {
@@ -133,10 +138,12 @@ internal sealed partial class GatewayLifecycle(
                     new KeyValuePair<string, object?>("CloseCode", CloseCode(connection.CloseStatus)));
                 if (!connection.IsIdle)
                 {
-                    return;
+                    return true;
                 }
             }
         }
+
+        return false;
     }
 
     private static string CloseCode(int? status) => status?.ToString(CultureInfo.InvariantCulture) ?? "none";
@@ -167,6 +174,9 @@ internal sealed partial class GatewayLifecycle(
 
     [LoggerMessage(LogLevel.Error, "Discord ended the gateway session with close code {CloseCode}, which a reconnect cannot fix. The bot stays offline until it is corrected and restarted")]
     private static partial void LogSessionEnded(ILogger logger, string closeCode);
+
+    [LoggerMessage(LogLevel.Error, "The bot could not connect to the Discord gateway and its reconnect strategy allows no further attempt. It stays offline until the app is restarted")]
+    private static partial void LogGaveUp(ILogger logger);
 
     [LoggerMessage(LogLevel.Warning, "The host stopped waiting with {Count} interactions still running; the people who started them get no answer")]
     private static partial void LogInteractionsLeft(ILogger logger, int count);
