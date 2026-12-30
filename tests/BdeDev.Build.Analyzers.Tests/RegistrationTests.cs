@@ -45,6 +45,10 @@ public sealed class RegistrationTests
     [Theory]
     [InlineData("_ = typeof(ListTodos);")]
     [InlineData("_ = nameof(ListTodos);")]
+    [InlineData("_ = new ListTodos().ToString();")]
+    [InlineData("new ListTodos().ToString();")]
+    [InlineData("_ = new ListTodos().ToString() ?? string.Empty;")]
+    [InlineData("_ = (new ListTodos()).GetType().Name;")]
     [InlineData("ListTodos? later = null; _ = later;")]
     public async Task AnEndpointOnlyMentionedInTheRouteTableFails(string mention)
     {
@@ -63,6 +67,12 @@ public sealed class RegistrationTests
     [InlineData("Add((typeof(GetTodo), typeof(ListTodos))); void Add((System.Type First, System.Type Second) endpoints) => routes.Add(endpoints.First.Name);")]
     [InlineData("Add(new GetTodo()); Add(new ListTodos()); void Add(IEndpoint endpoint) => routes.Add(endpoint.ToString() ?? string.Empty);")]
     [InlineData("foreach (var endpoint in Endpoints()) { routes.Add(endpoint.Name); } static System.Collections.Generic.IEnumerable<System.Type> Endpoints() { yield return typeof(GetTodo); yield return typeof(ListTodos); }")]
+    [InlineData("routes.MapEndpoint<GetTodo>(); Apply(new ListTodos().Equals); void Apply(System.Func<object, bool> map) => map(routes);")]
+    [InlineData("routes.MapEndpoint<GetTodo>(); routes.Add(new ListTodos().ToString() ?? string.Empty);")]
+    [InlineData("routes.MapEndpoint<GetTodo>(); var name = (new ListTodos()).GetType().Name; routes.Add(name);")]
+    [InlineData("routes.MapEndpoint<GetTodo>(); new ListTodos().Equals(routes);")]
+    [InlineData("routes.MapEndpoint<GetTodo>(); Add(new ListTodos() as IEndpoint); void Add(IEndpoint endpoint) => routes.Add(endpoint.GetType().Name);")]
+    [InlineData("routes.MapEndpoint<GetTodo>(); IEndpoint? kept = null; Add(kept ?? new ListTodos()); void Add(IEndpoint endpoint) => routes.Add(endpoint.GetType().Name);")]
     public async Task AnEndpointTheRouteTableHandsOnBuilds(string registrations)
     {
         var diagnostics = await Endpoint(RouteTable(registrations));

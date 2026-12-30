@@ -192,9 +192,8 @@ too, unless the service has such a file of its own.
   stamps do. The rule catches the one that was forgotten: the type, one of its methods or an
   instance has to be handed on, to a call, a collection or a variable, so a bare `nameof` or a
   discarded `typeof` satisfies nothing. It does not follow where the value leads, so a
-  `.Handler<T>()` on routes no host uses still passes. It also refuses two shapes that do
-  register: an instance written under `??` or `as`, and a method reached by reflection; name the
-  type in a call of its own there.
+  `.Handler<T>()` on routes no host uses still passes. It also refuses a method reached by
+  reflection, which does register: name the type in a call of its own there.
 - The project's own namespaces are imported in `GlobalUsings.cs` only, and an `extension(...)`
   block holds extension properties or static members, never only instance methods.
 - SQL handed to EF as raw text, or to an ADO.NET command, is a compile-time constant
