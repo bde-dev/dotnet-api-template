@@ -1,7 +1,7 @@
 # Template test sandbox
 
-This folder is copied to `tests/BdeDev.Templates.Tests/bin/Sandbox/bde-webapi/` at the start of
-every run of the template execution tests, so each stamp is built away from this repository's
+This folder is copied to `tests/BdeDev.Templates.Tests/bin/Sandbox/<short name>/` for each template,
+`bde-webapi` for one, at the start of its execution tests, so each stamp is built away from this repository's
 own build files.
 
 - `nuget.config` is the only NuGet configuration a stamp's restore reads. The tests pass it as

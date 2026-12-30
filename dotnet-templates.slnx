@@ -1,4 +1,8 @@
 <Solution>
+  <Folder Name="/templates/DiscordBot/">
+    <Project Path="templates/DiscordBot/src/DiscordBotTemplate/DiscordBotTemplate.csproj" />
+    <Project Path="templates/DiscordBot/tests/DiscordBotTemplate.Tests/DiscordBotTemplate.Tests.csproj" />
+  </Folder>
   <Folder Name="/templates/WebApi/">
     <Project Path="templates/WebApi/src/WebApiTemplate.Api/WebApiTemplate.Api.csproj" />
     <Project Path="templates/WebApi/src/WebApiTemplate.Contracts/WebApiTemplate.Contracts.csproj" />

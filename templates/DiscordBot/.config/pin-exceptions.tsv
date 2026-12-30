@@ -1,0 +1,1 @@
+xunit.v3	its build targets turn whichever project references it into a test executable, so a library package cannot carry it and each test project references it itself

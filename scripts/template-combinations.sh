@@ -21,7 +21,7 @@ select_symbols() {
 choices="$(select_symbols '.value.type == "parameter" and .value.datatype == "choice"')" || fail "$definition cannot be read"
 parameters="$(select_symbols '.value.type == "parameter"')" || fail "$definition cannot be read"
 computed="$(select_symbols '.value.type == "computed"')" || fail "$definition cannot be read"
-[[ -n "$choices" ]] || fail "$definition has no choice symbol, so it has no combinations to list"
+[[ -n "$choices" ]] || { echo "[]"; exit 0; }
 
 identifiers() {
   sed -E 's/"[^"]*"//g' <<<"$1" | grep -oE '[A-Za-z_][A-Za-z0-9_]*' || [[ $? -eq 1 ]]

@@ -100,12 +100,16 @@ jobs:
         working-directory: templates/WebApi
         run: dotnet restore
 
+      - name: Restore the in-place bot template
+        working-directory: templates/DiscordBot
+        run: dotnet restore
+
       - name: Restore the sample
         working-directory: samples/Todo
         run: dotnet restore
 
-      - name: The in-place template and the sample carry no known advisory at any severity, whether or not this tree is already proven
-        run: scripts/check-advisories.sh templates/WebApi samples/Todo
+      - name: The in-place templates and the sample carry no known advisory at any severity, whether or not this tree is already proven
+        run: scripts/check-advisories.sh templates/WebApi templates/DiscordBot samples/Todo
 
   applications:
     needs: pack
@@ -149,6 +153,15 @@ jobs:
           dotnet format --verify-no-changes --no-restore
           dotnet test --solution WebApiTemplate.slnx --no-build
 
+      - name: The in-place bot template builds with warnings as errors, is format-clean and passes its tests
+        if: ${{ !cancelled() && steps.pack.outcome == 'success' }}
+        working-directory: templates/DiscordBot
+        run: |
+          dotnet restore
+          dotnet build --no-restore -warnaserror
+          dotnet format --verify-no-changes --no-restore
+          dotnet test --solution DiscordBotTemplate.slnx --no-build
+
       - name: The sample builds with warnings as errors, is format-clean and passes its tests
         if: ${{ !cancelled() && steps.pack.outcome == 'success' }}
         working-directory: samples/Todo
@@ -157,6 +170,10 @@ jobs:
           dotnet build --no-restore -warnaserror
           dotnet format --verify-no-changes --no-restore
           dotnet test --solution Todo.slnx --no-build
+
+      - name: The sample's image builds from this Build's pack
+        if: ${{ !cancelled() && steps.pack.outcome == 'success' }}
+        run: docker build --build-context repository=. -f samples/Todo/src/Todo.Api/Dockerfile samples/Todo
 
   release-flow:
     needs: pack
@@ -330,7 +347,7 @@ jobs:
 
       - name: No stamp this worker made carries a known advisory at any severity, checked on the schedule
         if: ${{ !cancelled() && steps.template-tests.outcome != 'skipped' && github.event_name == 'schedule' }}
-        run: ../../scripts/check-advisories.sh bin/Sandbox/bde-webapi/projects/*/
+        run: ../../scripts/check-advisories.sh bin/Sandbox/*/projects/*/
 
       - name: This worker's report, with the cases the tree defines
         if: ${{ !cancelled() && steps.template-tests.outcome != 'skipped' }}

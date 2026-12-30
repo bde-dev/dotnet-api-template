@@ -65,6 +65,11 @@ XML
 
 Add symbols to the last line as needed, such as `--database postgres --auth jwt`.
 
+For a Discord bot, end it with `dotnet new bde-discordbot -n Acme.Bot` instead. That template has no
+symbols. Its stamp runs on two values of yours, a bot token and a server id, connects out to
+Discord's gateway so it needs no public address, and starts with one command and one button. Its
+tests need no token and no Docker.
+
 The install runs in a folder whose NuGet configuration names one source, because `dotnet new
 install` otherwise takes the highest version any of your own sources offers, and anyone can
 publish the same id somewhere else. Your own NuGet configuration is not changed, and the token
@@ -86,9 +91,9 @@ error it shows.
 `dotnet new bde-webapi --help` lists the symbols and their values; the source of truth is
 `templates/WebApi/.template.config/template.json`. The consumer canary (`.github/workflows/consumer.yml`)
 runs this same path against the exact version every Release publishes, release candidates
-included, against the latest release every Monday, and by hand, never on a push. It keeps only what needs the published feed: the default stamp and
-the stamp with every symbol, each checked to pin the installed pack, run through its own CI,
-its Dockerfile held to its shape and built as an image, beside a Renovate job that proves a
+included, against the latest release every Monday, and by hand, never on a push. It keeps only what needs the published feed: each template's default
+stamp and, where the template has symbols, the stamp with every one, each checked to pin the installed pack, run through its own CI,
+its Dockerfile held to its shape and built as an image, beside a Renovate job for each template that proves a
 stale pin is found. Every supported combination is proven earlier, from the pack each commit
 builds, by the template tests (see [Testing the template](#testing-the-template)).
 
@@ -98,7 +103,7 @@ Read the stamped `AGENTS.md` first. It carries the shape the build cannot check 
 layout, error contract, persistence, messaging) and names what enforces each convention, or says
 that nothing does.
 The stamp also ships one skill under `.claude/skills/`: `add-endpoint`, for a vertical slice
-end to end. The stamped `nuget.config` maps `BdeDev.*` to the GitHub feed and reads
+end to end, or `add-handler` in a bot, for a command, button, menu or modal. The stamped `nuget.config` maps `BdeDev.*` to the GitHub feed and reads
 `GITHUB_TOKEN` from the environment, so the same token is needed wherever the stamp
 restores: locally, in Actions, and as a BuildKit secret in the Dockerfile.
 
@@ -260,8 +265,8 @@ line in your `.config/pin-exceptions.tsv` holding the id, a tab and the reason. 
 passes, and the library's wiring and updates are yours.
 
 A dependency no package can carry goes on the exception list every stamp starts with,
-`templates/WebApi/.config/pin-exceptions.tsv`, one id and its reason per line; the sample
-holds the same file. A listed entry appears in the stamp and the sample at the central
+`templates/WebApi/.config/pin-exceptions.tsv`, one id and its reason per line; the bot template
+and the sample hold the same file. A listed entry appears in the stamp and the sample at the central
 version.
 
 Two checks hold this, and both read MSBuild's own evaluation of each project (its
@@ -287,7 +292,7 @@ that place the central file), not the text of a line:
   neither `BdeDev.*` nor listed, or a listed entry at two versions or used nowhere. A
   package version written as text inside a C# source (a test that generates a project file)
   is caught by a text match on `.cs` files, the one place the check reads text.
-- `templates/WebApi/scripts/check-pins.sh` is stamped. The stamp's own CI runs it before
+- `templates/WebApi/scripts/check-pins.sh`, which the bot template and the sample hold a copy of, is stamped. The stamp's own CI runs it before
   restore, so a consumer that later pins a third-party package outside its exception list,
   or gives a reference a version, goes red in its own pull request. The template tests' full
   layer replays that CI on every supported combination, and `check-stamped-ci.sh --breaks`
@@ -312,8 +317,8 @@ changed, stamp the new version beside your project with the same name and symbol
 
 ## Layout
 
-- `templates/WebApi/` is the template content, built in place by `build.yml` so the stamp
-  is tested as source, not only as a pack. `nuget.stamp.config` is renamed to `nuget.config`
+- `templates/WebApi/` and `templates/DiscordBot/` are the two templates' content, built in place by
+  `build.yml` so each stamp is tested as source, not only as a pack. `nuget.stamp.config` is renamed to `nuget.config`
   at stamp time so in-place builds never pick it up.
 - `packages/` holds the opinion packages:
   - `BdeDev.Build`: rule severities and build settings imported through `buildTransitive`,
@@ -407,8 +412,8 @@ this repository's analysers allow, and are adapted from it in part
 ([THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)). It proves the template pack this commit packed and nothing
 else: run `scripts/pack.sh` first, then `dotnet test` in the project's folder.
 
-- **Execution tests** stamp every supported combination of the template's choice symbols, read
-  from `template.json` and generated as their full product, with only the combinations that
+- **Execution tests**, one class for each template, stamp every supported combination of its choice
+  symbols (one stamp for a template with none), read from `template.json` and generated as their full product, with only the combinations that
   stamp the same project as another pruned, each stamped once beside that other and compared with
   it byte for byte; `--benchmarks` has one case, on the stamp with every
   other symbol set. The default stamp also runs its own `FloorTests` in the default layer. Each case stamps from a custom hive the template is installed into from
@@ -448,7 +453,7 @@ runs on:
   hand. A Build reads the labels its event carried when it started, so a label added to an open
   pull request counts from the next push, or from closing and reopening it.
 
-The Monday schedule also fails on a known advisory at any severity in the in-place template, the
+The Monday schedule also fails on a known advisory at any severity in the in-place templates, the
 sample or a stamp the template tests made, so one that only warns in a build is seen within the
 week. No other run makes that check, so an advisory with no fix yet never holds back a release.
 `scripts/check-advisories.sh` reads NuGet's vulnerable-package listing of each restored solution, and
@@ -468,9 +473,9 @@ download to the SHA-256 digests `pack` handed over as a job output and reads the
 packages themselves. Those jobs also check out the commit `pack` resolved, so a branch that moves
 during the run changes nothing. All of them test the same bytes on the same tree.
 
-- `applications` runs the pin checks, the in-place template and the sample.
+- `applications` runs the pin checks, the in-place templates and the sample.
 - `advisories` runs on the Monday schedule alone. It waits for no other job, packs for itself and
-  checks the in-place template and the sample even when the tree is already proven, because an
+  checks the in-place templates and the sample even when the tree is already proven, because an
   advisory can be published after the proof. The stamps are checked by the `template-tests`
   workers, so only when that run builds them.
 - `release-flow` runs the script tests.
@@ -509,7 +514,7 @@ test project of that tree, so no list is kept by hand beside it.
 
 That alone would trust the test project to list every combination, so the combinations are held to
 a second source. `scripts/template-combinations.sh` works them out from each template's
-`template.json` without the test project: the full product of its choice symbols, where
+`template.json` without the test project: the full product of its choice symbols, one empty combination for a template with none, where
 combinations that give every computed symbol the same value stamp the same project and only the
 one that names the most symbols is kept. The combinations that passed the build theory must be
 exactly that set and, in the full layer, so must those that passed the replay of the stamp's CI.
@@ -883,7 +888,7 @@ devcontainer, or install [mise](https://mise.jdx.dev) and Docker on Linux. Then,
 
 ```bash
 mise trust && mise install
-mise run test      # packs, then tests the packages, the in-place template and the sample
+mise run test      # packs, then tests the packages, the in-place templates and the sample
 ```
 
 The toolchain is named in one place, `mise.toml` with `mise.lock`. The devcontainer

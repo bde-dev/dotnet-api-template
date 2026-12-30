@@ -6,7 +6,6 @@ using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
 
 namespace BdeDev.Discord.Tests.Infrastructure;
@@ -14,6 +13,8 @@ namespace BdeDev.Discord.Tests.Infrastructure;
 public sealed class DiscordHost : IAsyncDisposable
 {
     public const string ServiceName = "BdeDev.Discord.Tests";
+
+    public static readonly TimeSpan ReadinessIsSharedFor = TimeSpan.FromSeconds(1);
 
     private static readonly TimeSpan _betweenLooks = TimeSpan.FromMilliseconds(50);
 
@@ -73,8 +74,16 @@ public sealed class DiscordHost : IAsyncDisposable
         }
     }
 
-    public Task<HttpStatusCode> ReadinessAsync() =>
-        Services.GetRequiredService<TimeProvider>() is SteppedClock ? ReadinessOfTheChecksAsync() : ReadinessOfTheEndpointAsync();
+    public async Task<HttpStatusCode> ReadinessAsync()
+    {
+        if (Services.GetRequiredService<TimeProvider>() is SteppedClock clock)
+        {
+            clock.Advance(ReadinessIsSharedFor);
+        }
+
+        using var answer = await Http.GetAsync(new Uri("/health/ready", UriKind.Relative));
+        return answer.StatusCode;
+    }
 
     public async Task<bool> BecomesAsync(HttpStatusCode expected, TimeSpan within)
     {
@@ -122,18 +131,6 @@ public sealed class DiscordHost : IAsyncDisposable
             _environment.Dispose();
             Telemetry.Dispose();
         }
-    }
-
-    private async Task<HttpStatusCode> ReadinessOfTheEndpointAsync()
-    {
-        using var answer = await Http.GetAsync(new Uri("/health/ready", UriKind.Relative));
-        return answer.StatusCode;
-    }
-
-    private async Task<HttpStatusCode> ReadinessOfTheChecksAsync()
-    {
-        var report = await Services.GetRequiredService<HealthCheckService>().CheckHealthAsync(check => check.Tags.Contains(Health.ReadyTag));
-        return report.Status is HealthStatus.Unhealthy ? HttpStatusCode.ServiceUnavailable : HttpStatusCode.OK;
     }
 
     private static WebApplication Build(

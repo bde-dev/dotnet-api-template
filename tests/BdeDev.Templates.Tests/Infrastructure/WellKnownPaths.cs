@@ -5,14 +5,11 @@ namespace BdeDev.Templates.Tests.Infrastructure;
 internal static class WellKnownPaths
 {
     public const string TemplatePackageName = "BdeDev.Templates";
-    public const string TemplateName = "bde-webapi";
     public const string VersionProperty = "BdeDevVersion";
 
     public static string RepositoryRoot { get; } = FindRepositoryRoot();
 
     public static string LocalShippingPackagesPath { get; } = Path.Combine(RepositoryRoot, "artifacts");
-
-    public static string TemplateSource { get; } = Path.Combine(RepositoryRoot, "templates", "WebApi");
 
     public static string TemplateSandboxSource { get; } = Path.Combine(RepositoryRoot, "tests", "BdeDev.Templates.Tests", "Infrastructure", "TemplateSandbox");
 
