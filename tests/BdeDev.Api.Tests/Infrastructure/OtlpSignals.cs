@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Text;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -36,6 +37,13 @@ public sealed class OtlpSignals : IAsyncDisposable
         });
         await app.StartAsync(TestContext.Current.CancellationToken);
         return new OtlpSignals(app, received);
+    }
+
+    public static string AsSent(ActivityTraceId trace)
+    {
+        var bytes = new byte[16];
+        trace.CopyTo(bytes);
+        return Encoding.Latin1.GetString(bytes);
     }
 
     public bool Holds(string signal, params string[] texts) =>
