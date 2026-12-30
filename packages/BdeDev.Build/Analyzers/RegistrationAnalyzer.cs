@@ -96,78 +96,10 @@ public sealed class RegistrationAnalyzer : DiagnosticAnalyzer
             return;
         }
 
-        foreach (var type in declaration.DescendantNodes().OfType<ExpressionSyntax>().SelectMany(expression => TypesPutToUse(expression, context)))
+        foreach (var type in declaration.DescendantNodes().OfType<ExpressionSyntax>().SelectMany(expression => PutToUse.TypesIn(expression, context.SemanticModel, context.CancellationToken)))
         {
             table.TryAdd(type.OriginalDefinition, value: true);
         }
-    }
-
-    private static IEnumerable<INamedTypeSymbol> TypesPutToUse(ExpressionSyntax expression, SyntaxNodeAnalysisContext context) => expression switch
-    {
-        SimpleNameSyntax name when !IsInNameOf(name) && MethodNamedBy(name, context) is { } method => TypesOf(method),
-        TypeOfExpressionSyntax handed when IsHandedOn(handed) && context.SemanticModel.GetSymbolInfo(handed.Type, context.CancellationToken).Symbol is INamedTypeSymbol type => [type],
-        BaseObjectCreationExpressionSyntax created when IsPutToUse(created)
-            && context.SemanticModel.GetTypeInfo(created, context.CancellationToken).Type is INamedTypeSymbol type => [type, .. type.TypeArguments.OfType<INamedTypeSymbol>()],
-        _ => [],
-    };
-
-    private static IMethodSymbol? MethodNamedBy(SimpleNameSyntax name, SyntaxNodeAnalysisContext context)
-    {
-        var info = context.SemanticModel.GetSymbolInfo(name, context.CancellationToken);
-        return info.Symbol as IMethodSymbol ?? info.CandidateSymbols.OfType<IMethodSymbol>().FirstOrDefault();
-    }
-
-    private static IEnumerable<INamedTypeSymbol> TypesOf(IMethodSymbol method) =>
-    [
-        .. method.TypeArguments.OfType<INamedTypeSymbol>(),
-        .. method.ContainingType is { } owner && method.IsStatic && !method.IsExtensionMethod
-            ? [owner, .. owner.TypeArguments.OfType<INamedTypeSymbol>()]
-            : Enumerable.Empty<INamedTypeSymbol>(),
-    ];
-
-    private static bool IsInNameOf(SyntaxNode node) =>
-        node.Ancestors().OfType<InvocationExpressionSyntax>().Any(call => call.Expression is IdentifierNameSyntax { Identifier.ValueText: "nameof" });
-
-    private static bool IsPutToUse(ExpressionSyntax created)
-    {
-        var value = created;
-        while (Unwrapped(value) is MemberAccessExpressionSyntax member)
-        {
-            value = member;
-            if (member.Parent is InvocationExpressionSyntax call)
-            {
-                if (call.ArgumentList.Arguments.Count > 0)
-                {
-                    return true;
-                }
-
-                value = call;
-            }
-        }
-
-        return IsHandedOn(value);
-    }
-
-    private static SyntaxNode? Unwrapped(SyntaxNode value)
-    {
-        while (value.Parent is ParenthesizedExpressionSyntax or CastExpressionSyntax or ConditionalExpressionSyntax or PostfixUnaryExpressionSyntax or SwitchExpressionArmSyntax or SwitchExpressionSyntax
-            || value.Parent.IsKind(SyntaxKind.CoalesceExpression) || value.Parent.IsKind(SyntaxKind.AsExpression))
-        {
-            value = value.Parent;
-        }
-
-        return value.Parent;
-    }
-
-    private static bool IsHandedOn(ExpressionSyntax expression)
-    {
-        return Unwrapped(expression) switch
-        {
-            ArgumentSyntax or InitializerExpressionSyntax or ExpressionElementSyntax or EqualsValueClauseSyntax => true,
-            ReturnStatementSyntax or YieldStatementSyntax or ArrowExpressionClauseSyntax or LambdaExpressionSyntax => true,
-            AssignmentExpressionSyntax assignment => assignment.Left is not IdentifierNameSyntax { Identifier.ValueText: "_" },
-            _ => false,
-        };
     }
 
     private static void CollectDeclaredHandlers(SyntaxNodeAnalysisContext context, ConcurrentDictionary<ISymbol, bool> registered)
