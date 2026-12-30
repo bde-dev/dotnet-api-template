@@ -47,6 +47,7 @@ jobs:
           set -o pipefail
           dotnet run -c Release --no-build --project benchmarks/Probe.Benchmarks -- --filter '*' -j Dry | tee "$RUNNER_TEMP/benchmarks.log"
           grep -qE 'executed benchmarks: [1-9]' "$RUNNER_TEMP/benchmarks.log" || { echo "::error::BenchmarkDotNet exited 0 and executed no benchmark"; exit 1; }
+          if grep -E 'Benchmarks with issues|^// ERROR' "$RUNNER_TEMP/benchmarks.log"; then echo "::error::BenchmarkDotNet exited 0 and a benchmark failed"; exit 1; fi
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:

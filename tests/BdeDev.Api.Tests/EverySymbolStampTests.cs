@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 
 namespace BdeDev.Api.Tests;
@@ -61,13 +62,21 @@ public sealed class EverySymbolStampTests(EverySymbolStamp stamp) : IClassFixtur
     [Fact]
     public async Task FloorKeepsThreeSignals()
     {
-        using var client = stamp.ClientOf("carol");
-        using var response = await GetAsync(client, "/todos");
-        response.EnsureSuccessStatusCode();
+        const string methodNoOtherTestSends = "PATCH";
+        var trace = ActivityTraceId.CreateRandom();
+        using var client = stamp.ClientWithNoSpanOfItsOwn("carol");
+        Assert.False(stamp.Signals.Holds("metrics", methodNoOtherTestSends), "another test's request already carries the method this one is told apart by");
 
-        Assert.True(await EventuallyHoldsAsync("traces", EverySymbolStamp.ServiceName, "/todos"), "no trace of the request arrived");
-        Assert.True(await EventuallyHoldsAsync("metrics", EverySymbolStamp.ServiceName, "http.server.request.duration"), "no request metric arrived");
-        Assert.True(await EventuallyHoldsAsync("logs", EverySymbolStamp.ServiceName, "/todos"), "no log of the request arrived");
+        using var traced = new HttpRequestMessage(HttpMethod.Get, new Uri("/me", UriKind.Relative));
+        traced.Headers.Add("traceparent", $"00-{trace}-{ActivitySpanId.CreateRandom()}-01");
+        using var answered = await client.SendAsync(traced, TestContext.Current.CancellationToken);
+        using var measured = await client.PatchAsync(new Uri("/me", UriKind.Relative), content: null, TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.OK, answered.StatusCode);
+        Assert.Equal(HttpStatusCode.MethodNotAllowed, measured.StatusCode);
+        Assert.True(await EventuallyHoldsAsync("traces", EverySymbolStamp.ServiceName, OtlpSignals.AsSent(trace)), "no span of the request arrived");
+        Assert.True(await EventuallyHoldsAsync("logs", EverySymbolStamp.ServiceName, OtlpSignals.AsSent(trace)), "no log of the request arrived");
+        Assert.True(await EventuallyHoldsAsync("metrics", EverySymbolStamp.ServiceName, "http.server.request.duration", methodNoOtherTestSends), "no metric of the request arrived");
     }
 
     private static Task<HttpResponseMessage> GetAsync(HttpClient client, string path) =>

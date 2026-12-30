@@ -23,6 +23,12 @@ public sealed class EverySymbolStamp : PostgresApiFixture<Program>
 
     public HttpClient ClientOf(string subject) => CreateClient().UseBearer(Issuer.CreateToken(subject));
 
+    public HttpClient ClientWithNoSpanOfItsOwn(string subject)
+    {
+        using var addressed = CreateClient();
+        return new HttpClient(new SocketsHttpHandler { ActivityHeadersPropagator = null }) { BaseAddress = addressed.BaseAddress }.UseBearer(Issuer.CreateToken(subject));
+    }
+
     public override async ValueTask DisposeAsync()
     {
         await base.DisposeAsync();

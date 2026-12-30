@@ -17,9 +17,13 @@ public static class AuthExtensions
     /// authority (or signing keys) and an audience, requires an authenticated caller on every endpoint
     /// that does not allow anonymous access, and declares the bearer scheme in every OpenAPI document.
     /// A token whose <c>sub</c> claim is missing or blank names no caller and is refused as an invalid token.
-    /// A service that sets its own <see cref="JwtBearerOptions.Events"/> with <c>Configure</c> keeps that refusal, which runs
-    /// before its <see cref="JwtBearerEvents.OnTokenValidated"/>. One that sets an events type, or replaces the events in a
-    /// <c>PostConfigure</c> of its own, loses it and refuses such tokens itself.
+    /// Two checks refuse it, one in <see cref="JwtBearerOptions.TokenHandlers"/> and one in
+    /// <see cref="JwtBearerEvents.OnTokenValidated"/>, so a service that steps around either keeps the other. A token gets past
+    /// both only in a service whose own events accept the caller in <see cref="JwtBearerEvents.OnMessageReceived"/> or
+    /// <see cref="JwtBearerEvents.OnAuthenticationFailed"/>, or in one that steps around both at once: it turns on
+    /// <see cref="JwtBearerOptions.UseSecurityTokenValidators"/>, or adds or replaces a handler in a <c>PostConfigure</c>, and its
+    /// events are named by <c>EventsType</c>, replaced in a <c>PostConfigure</c>, or override <c>TokenValidated</c> without
+    /// calling the base.
     /// </summary>
     /// <param name="builder">The application builder.</param>
     public static WebApplicationBuilder AddAuth(this WebApplicationBuilder builder)
@@ -46,6 +50,11 @@ public static class AuthExtensions
 
     private static void RefuseTokensWithoutASubject(JwtBearerOptions options)
     {
+        for (var i = 0; i < options.TokenHandlers.Count; i++)
+        {
+            options.TokenHandlers[i] = new SubjectRequiringTokenHandler(options.TokenHandlers[i]);
+        }
+
         options.Events ??= new JwtBearerEvents();
         var next = options.Events.OnTokenValidated;
         options.Events.OnTokenValidated = context =>

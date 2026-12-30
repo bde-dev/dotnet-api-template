@@ -16,6 +16,7 @@ public abstract class TemplateExecutionFixture : IAsyncLifetime
     private static readonly TimeSpan _livenessPollInterval = TimeSpan.FromMilliseconds(250);
     private static readonly Uri _livenessPath = new("/health/live", UriKind.Relative);
     private static readonly string[] _msBuildExtensions = [".props", ".targets", ".csproj"];
+    private static readonly string[] _failedBenchmarkMarks = ["Benchmarks with issues", "// ERROR"];
     private static readonly string[] _packageItems = ["PackageVersion", "PackageReference", "GlobalPackageReference", "PackageDownload"];
 
     private readonly string _sandboxPackages = Path.Combine(WellKnownPaths.SandboxRoot, "packages");
@@ -160,6 +161,7 @@ public abstract class TemplateExecutionFixture : IAsyncLifetime
 
         runResult.AssertSucceeded($"dotnet run -c Release --project {benchmarks} -- --filter * -j Dry in {project.RootPath}");
         Assert.Contains($"executed benchmarks: {stampedBenchmarks}", runResult.StandardOutput, StringComparison.Ordinal);
+        Assert.All(_failedBenchmarkMarks, mark => Assert.DoesNotContain(mark, runResult.StandardOutput, StringComparison.Ordinal));
     }
 
     internal Task<TestCommandResult> FirstBuildAsync(Project project, CancellationToken cancellationToken) =>

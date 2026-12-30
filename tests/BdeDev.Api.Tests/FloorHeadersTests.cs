@@ -63,6 +63,8 @@ public sealed class FloorHeadersTests
     [InlineData(null, "frame-ancestors 'none'")]
     [InlineData("default-src 'none'", "default-src 'none' | frame-ancestors 'none'")]
     [InlineData("default-src 'none'; Frame-Ancestors https://partner.example", "default-src 'none'; Frame-Ancestors https://partner.example")]
+    [InlineData("default-src 'none';\tFRAME-ANCESTORS\thttps://partner.example", "default-src 'none';\tFRAME-ANCESTORS\thttps://partner.example")]
+    [InlineData("frame-ancestors-of-mine 'none'", "frame-ancestors-of-mine 'none' | frame-ancestors 'none'")]
     [InlineData("default-src 'none'; report-uri /frame-ancestors", "default-src 'none'; report-uri /frame-ancestors | frame-ancestors 'none'")]
     public async Task AContentPolicyTheServiceSetIsKeptAndFramingIsDeniedUnlessItSpeaksOfIt(string? own, string expected)
     {

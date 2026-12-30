@@ -190,11 +190,10 @@ too, unless the service has such a file of its own.
 - Every `IEndpoint` is named in the route table class, `EndpointExtensions`, and every Wolverine
   handler is declared with `.Handler<T>()` or registered in a class called `Messaging`, as older
   stamps do. The rule catches the one that was forgotten: the type, one of its methods or an
-  instance has to be handed on, to a call, a collection or a variable, so a bare `nameof` or a
-  discarded `typeof` satisfies nothing. It does not follow where the value leads, so a
-  `.Handler<T>()` on routes no host uses still passes. It also refuses two shapes that do
-  register: an instance written under `??` or `as`, and a method reached by reflection; name the
-  type in a call of its own there.
+  instance has to be put to use there, so a bare `nameof`, or a `typeof` or an instance whose
+  value is dropped, satisfies nothing. In doubt it accepts: it does not follow where the value
+  leads, so a `.Handler<T>()` on routes no host uses still passes. A type reached only through its
+  name written as text is refused, though it does register: name the type there.
 - The project's own namespaces are imported in `GlobalUsings.cs` only, and an `extension(...)`
   block holds extension properties or static members, never only instance methods.
 - SQL handed to EF as raw text, or to an ADO.NET command, is a compile-time constant
@@ -366,9 +365,10 @@ changed, stamp the new version beside your project with the same name and symbol
     `BdeDev.Data.Postgres`'s `AddDatabase` always registers the context's options as a
     singleton, on every stamp with a database, because a message bus builds contexts outside
     a request; the context itself stays scoped. `BdeDev.Auth` answers 401 to a token whose
-    `sub` is missing or blank, also in a service that sets its own `JwtBearerOptions.Events`
-    with `Configure`; one that sets `EventsType`, or replaces the events in a `PostConfigure`,
-    loses that refusal and makes it itself.
+    `sub` is missing or blank. One check sits in the token handlers and one in the bearer events, so a
+    service that steps around either keeps the other; a service that steps around both, such as one that
+    adds a token handler of its own and events that call no base, or whose own events accept the caller
+    themselves, makes that refusal itself.
     `BdeDev.Benchmarks` runs every benchmark in the benchmark host's own process, because the
     project BenchmarkDotNet would otherwise generate for each one breaks the house rules, and
     BenchmarkDotNet knows no runtime newer than its own release. The benchmarks share one runtime,
@@ -457,7 +457,7 @@ else: run `scripts/pack.sh` first, then `dotnet test` in the project's folder.
   symbols (one stamp for a template with none), read from `template.json` and generated as their full product, with only the combinations that
   stamp the same project as another pruned, each stamped once beside that other and compared with
   it byte for byte; `--benchmarks` has one case, on the stamp with every
-  other symbol set, which also runs the stamped benchmarks as a dry job and counts those that ran. The default stamp also runs its own `FloorTests` in the default layer. Each case stamps from a custom hive the template is installed into from
+  other symbol set, which also runs the stamped benchmarks as a dry job, counts those that ran and fails when one of them did. The default stamp also runs its own `FloorTests` in the default layer. Each case stamps from a custom hive the template is installed into from
   `artifacts/`, checks the agent files with `scripts/check-agent-files.sh`, checks that every
   `BdeDev.*` version written in a stamped project file is the version of the pack and that no
   stamped file names `BdeDevVersion`, restores and builds with warnings as errors, then stamps the

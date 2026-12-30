@@ -82,6 +82,37 @@ public sealed class WhatAPersonSeesTests
     }
 
     [Fact]
+    public async Task AnAnswerCountsForItsOwnInteractionAloneWhenItsTokenBeginsLikeAnothers()
+    {
+        using var discord = new FakeDiscord();
+        await using var host = await InteractionScenario.StartAsync(discord, async interaction =>
+        {
+            await interaction.SendResponseAsync(InteractionCallback.DeferredMessage());
+            await interaction.ModifyResponseAsync(message => message.Content = "edited");
+            await interaction.SendFollowupMessageAsync("more");
+        });
+        var sent = await InteractionScenario.SendAsync(discord, InteractionKind.Button);
+        await InteractionScenario.FinishAsync(host, sent);
+        var beginsAlike = new SentInteraction(sent.Id / 10, sent.Token[..^1]);
+
+        Assert.Equal(3, discord.RepliesTo(sent).Count);
+        Assert.Empty(discord.RepliesTo(beginsAlike));
+    }
+
+    [Fact]
+    public async Task NothingCanBeSentToABotThatClosedItsConnection()
+    {
+        using var discord = new FakeDiscord();
+        await using var host = await InteractionScenario.StartAsync(discord, _ => Task.CompletedTask);
+        await discord.WaitUntilConnectedAsync();
+        await host.StopAndFlushAsync();
+
+        var refusal = await Assert.ThrowsAsync<TimeoutException>(() => InteractionScenario.SendAsync(discord, InteractionKind.Button));
+
+        Assert.StartsWith("No bot held a ready session", refusal.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task FollowUpsAreAcceptedAgainAfterTheNumberRefused()
     {
         using var discord = new FakeDiscord();

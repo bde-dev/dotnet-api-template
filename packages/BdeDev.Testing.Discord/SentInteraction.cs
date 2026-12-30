@@ -10,4 +10,9 @@ public sealed record SentInteraction(ulong Id, string Token)
 
     /// <summary>The path every later answer starts with: an edit of the first, or a follow-up message.</summary>
     public string FollowUpPath => $"/webhooks/{FakeDiscord.ApplicationId}/{Token}";
+
+    internal bool IsAnsweredAt(string path) =>
+        string.Equals(path, CallbackPath, StringComparison.Ordinal)
+        || string.Equals(path, FollowUpPath, StringComparison.Ordinal)
+        || path.StartsWith($"{FollowUpPath}/", StringComparison.Ordinal);
 }
