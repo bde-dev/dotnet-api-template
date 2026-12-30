@@ -34,7 +34,7 @@ if grep -q -- --allow-escape-sequences <<<"$(gh api --help)"; then
 fi
 : > "$work/advisories"
 checkout="/home/runner/work/${repo#*/}/${repo#*/}/"
-finding="${checkout//./\\.}[^ ]+ : (error|warning) NU190[34]: Package '[^']+' [^ ]+ has a known (high|critical) severity vulnerability, https://github\.com/advisories/GHSA-[0-9a-z-]+"
+finding="${checkout//./\\.}[^ ]+ : (error|warning) NU190[34]: (Warning As Error: )?Package '[^']+' [^ ]+ has a known (high|critical) severity vulnerability, https://github\.com/advisories/GHSA-[0-9a-z-]+"
 while IFS= read -r job; do
   ask "$work/log" "${raw[@]}" "repos/$repo/actions/jobs/$job/logs"
   [[ -s "$work/log" ]] || fail "the log of job $job is empty, so its advisories are unknown"

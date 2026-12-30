@@ -166,6 +166,11 @@ found "$in_checkout" warning NU1903 Some.Package 1.2.3 high GHSA-aaaa-bbbb-cccc 
 release
 check "a high advisory that only the restore of a failed job names is released" exited 0 "for GHSA-aaaa-bbbb-cccc"
 
+high | sed 's/NU1903: Package/NU1903: Warning As Error: Package/' | state promoted
+release
+check "a high advisory the restore itself turned into an error is released" exited 0 "for GHSA-aaaa-bbbb-cccc"
+check "and its comment names the package and version alone" commented "\`Some.Package\` 1.2.3: https"
+
 { found "$in_checkout" warning NU1901 Some.Package 1.2.3 low GHSA-aaaa-bbbb-cccc
   found "$in_checkout" error NU1902 Some.Package 1.2.3 moderate GHSA-dddd-eeee-ffff
   echo "FAIL templates/WebApi/WebApiTemplate.slnx: Some.Package 1.2.3: moderate, https://github.com/advisories/GHSA-dddd-eeee-ffff"; } | state lower
