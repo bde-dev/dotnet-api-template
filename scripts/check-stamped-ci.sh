@@ -16,6 +16,9 @@ problem() { echo "FAIL $*" >&2; fail=1; }
 solutions=(*.slnx)
 [[ ${#solutions[@]} -eq 1 && -f "${solutions[0]}" ]] || { echo "FAIL expected exactly one .slnx in $dir" >&2; exit 1; }
 name="${solutions[0]%.slnx}"
+apps=(src/*/Dockerfile)
+[[ ${#apps[@]} -eq 1 && -f "${apps[0]}" ]] || { echo "FAIL expected exactly one project under src/ with a Dockerfile in $dir" >&2; exit 1; }
+app="$(basename "$(dirname "${apps[0]}")")"
 
 grep -qE '^  pull_request:[[:space:]]*$' "$workflow" || problem "pull_request is not a trigger of $workflow"
 if awk '
@@ -41,7 +44,7 @@ fi
 image_job="$(awk '/^  image:[[:space:]]*$/ { inside = 1; print; next } inside && /^([^[:space:]]|  [^[:space:]])/ { inside = 0 } inside' "$workflow")"
 [[ -n "$image_job" ]] || problem "no image job, so a broken Dockerfile would read green"
 grep -qE '^[[:space:]]+(-[[:space:]]+)?uses: docker/build-push-action@' <<<"$image_job" || problem "the image job does not build with docker/build-push-action"
-grep -qE "^[[:space:]]+file: src/${name//./\\.}\\.Api/Dockerfile[[:space:]]*$" <<<"$image_job" || problem "the image job does not build src/${name}.Api/Dockerfile"
+grep -qE "^[[:space:]]+file: src/${app//./\\.}/Dockerfile[[:space:]]*$" <<<"$image_job" || problem "the image job does not build src/$app/Dockerfile"
 grep -qE '^[[:space:]]+push: false[[:space:]]*$' <<<"$image_job" || problem "the image job does not say push: false"
 grep -qE '^[[:space:]]+github_token=\$\{\{ secrets\.GITHUB_TOKEN \}\}[[:space:]]*$' <<<"$image_job" || problem "the image job does not hand the run's token to the build as the github_token secret"
 if grep -nE '^[[:space:]]+(-[[:space:]]+)?cache-(from|to):' "$workflow"; then
@@ -136,13 +139,13 @@ expect_red() {
   unseed
 }
 
-seed_with "src/$name.Api/SeededCompileError.cs" <<<"$(printf 'namespace %s.Api;\n\ninternal static class SeededCompileError\n{\n    internal static int Value => Undefined;\n}\n' "$name")"
+seed_with "src/$app/SeededCompileError.cs" <<<"$(printf 'namespace %s;\n\ninternal static class SeededCompileError\n{\n    internal static int Value => Undefined;\n}\n' "$app")"
 expect_red "a compile error" '.' '^dotnet build' 'SeededCompileError.cs'
 
-seed_with "src/$name.Api/SeededFormatting.cs" <<<"$(printf 'namespace %s.Api;\ninternal static class SeededFormatting{internal const int Value=1;}\n' "$name")"
+seed_with "src/$app/SeededFormatting.cs" <<<"$(printf 'namespace %s;\ninternal static class SeededFormatting{internal const int Value=1;}\n' "$app")"
 expect_red "a formatting violation" '^dotnet (restore|format)' '^dotnet format' 'SeededFormatting.cs'
 
-seed_with "tests/$name.Api.Tests/Infrastructure/SeededFailureTests.cs" <<<"$(printf 'namespace %s.Api.Tests.Infrastructure;\n\npublic sealed class SeededFailureTests\n{\n    [Fact]\n    public void TheSeededTestFails() => Assert.Fail("seeded by check-stamped-ci");\n}\n' "$name")"
+seed_with "tests/$app.Tests/Infrastructure/SeededFailureTests.cs" <<<"$(printf 'namespace %s.Tests.Infrastructure;\n\npublic sealed class SeededFailureTests\n{\n    [Fact]\n    public void TheSeededTestFails() => Assert.Fail("seeded by check-stamped-ci");\n}\n' "$app")"
 expect_red "a failing test" '.' '^dotnet test' 'seeded by check-stamped-ci'
 
 seed_with "Directory.Build.targets" <<<"$(printf '<Project>\n  <ItemGroup>\n    <PackageVersion Include="Seeded.ThirdParty" Version="1.0.0" />\n  </ItemGroup>\n</Project>\n')"

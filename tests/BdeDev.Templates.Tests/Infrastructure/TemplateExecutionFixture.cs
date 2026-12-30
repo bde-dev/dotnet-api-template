@@ -5,7 +5,7 @@ using Xunit.Sdk;
 
 namespace BdeDev.Templates.Tests.Infrastructure;
 
-public sealed class TemplateExecutionFixture : IAsyncLifetime
+public abstract class TemplateExecutionFixture : IAsyncLifetime
 {
     private static readonly TimeSpan _restoreTimeout = TimeSpan.FromMinutes(10);
     private static readonly TimeSpan _buildTimeout = TimeSpan.FromMinutes(10);
@@ -19,7 +19,8 @@ public sealed class TemplateExecutionFixture : IAsyncLifetime
     private static readonly string[] _packageItems = ["PackageVersion", "PackageReference", "GlobalPackageReference", "PackageDownload"];
 
     private readonly string _sandboxPackages = Path.Combine(WellKnownPaths.SandboxRoot, "packages");
-    private readonly string _sandboxOutput = Path.Combine(WellKnownPaths.SandboxRoot, WellKnownPaths.TemplateName);
+    private readonly StampedTemplate _template;
+    private readonly string _sandboxOutput;
     private readonly string _sandboxInstallPath;
     private readonly string _sandboxProjectsPath;
     private readonly string _sandboxReferencesPath;
@@ -27,8 +28,10 @@ public sealed class TemplateExecutionFixture : IAsyncLifetime
     private readonly MessageSinkTestOutputHelper _messageSinkTestOutputHelper;
     private ITestOutputHelper? _currentTestOutputHelper;
 
-    public TemplateExecutionFixture(IMessageSink messageSink)
+    private protected TemplateExecutionFixture(IMessageSink messageSink, StampedTemplate template)
     {
+        _template = template;
+        _sandboxOutput = Path.Combine(WellKnownPaths.SandboxRoot, template.ShortName);
         _messageSinkTestOutputHelper = new(messageSink);
         _sandboxInstallPath = Path.Combine(_sandboxOutput, "install");
         _sandboxProjectsPath = Path.Combine(_sandboxOutput, "projects");
@@ -76,14 +79,8 @@ public sealed class TemplateExecutionFixture : IAsyncLifetime
 
     internal async Task CheckAgentFilesAsync(Project project, CancellationToken cancellationToken)
     {
-        var checkResult = await Script(
-                _checkTimeout,
-                "check-agent-files.sh",
-                project.RootPath,
-                TemplateTestUtilities.OptionValue(project.TemplateArgs, "--database"),
-                TemplateTestUtilities.OptionValue(project.TemplateArgs, "--auth"),
-                TemplateTestUtilities.OptionValue(project.TemplateArgs, "--cache"),
-                TemplateTestUtilities.OptionValue(project.TemplateArgs, "--messaging"))
+        string[] symbols = [.. TemplateTestUtilities.ChoiceSymbols(_template).Select(symbol => $"{symbol.Name}={TemplateTestUtilities.OptionValue(project.TemplateArgs, symbol.Name)}")];
+        var checkResult = await Script(_checkTimeout, "check-agent-files.sh", [project.RootPath, .. symbols])
             .ExecuteAsync(OutputHelper, cancellationToken);
 
         checkResult.AssertSucceeded($"scripts/check-agent-files.sh on {project.RootPath}");
@@ -174,11 +171,11 @@ public sealed class TemplateExecutionFixture : IAsyncLifetime
     {
         var compose = await File.ReadAllTextAsync(Path.Combine(project.RootPath, "compose.yaml"), cancellationToken);
         var address = $"http://127.0.0.1:{FreeLoopbackPort()}";
-        var command = WithSandboxRestore(new DotNetCommand(_startTimeout, "run", "--no-build", "--no-launch-profile", "--project", Path.Combine("src", $"{project.Name}.Api")))
+        var command = WithSandboxRestore(new DotNetCommand(_startTimeout, "run", "--no-build", "--no-launch-profile", "--project", Path.Combine("src", $"{project.Name}{_template.AppProjectSuffix}")))
             .WithWorkingDirectory(project.RootPath)
             .WithEnvironmentVariable("ASPNETCORE_URLS", address);
 
-        foreach (var (name, value) in ComposeEnvironment.OfApiService(compose, composeInputs))
+        foreach (var (name, value) in ComposeEnvironment.OfService(_template.ComposeService, compose, composeInputs))
         {
             command.WithEnvironmentVariable(name, value);
         }
@@ -235,7 +232,11 @@ public sealed class TemplateExecutionFixture : IAsyncLifetime
         _currentTestOutputHelper = outputHelper;
     }
 
-    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    public ValueTask DisposeAsync()
+    {
+        GC.SuppressFinalize(this);
+        return ValueTask.CompletedTask;
+    }
 
     private async Task<Project> StampAsync(string folder, string outputFolderName, string projectName, string[] args, CancellationToken cancellationToken)
     {
@@ -243,7 +244,7 @@ public sealed class TemplateExecutionFixture : IAsyncLifetime
 
         string[] dotNetNewCommandArgs =
         [
-            WellKnownPaths.TemplateName,
+            _template.ShortName,
             "-o", outputFolderPath,
             "-n", projectName,
             "--no-update-check",

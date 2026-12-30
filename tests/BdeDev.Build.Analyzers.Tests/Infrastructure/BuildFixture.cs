@@ -24,6 +24,8 @@ internal sealed partial class BuildFixture : IDisposable
 
     public string Root { get; } = Path.Combine(Path.GetTempPath(), "bdedev-house-" + Guid.NewGuid().ToString("N"));
 
+    private string Packages => Path.Combine(Root, "packed");
+
     public BuildFixture Write(string relativePath, string content)
     {
         var path = Path.Combine(Root, relativePath);
@@ -56,6 +58,11 @@ internal sealed partial class BuildFixture : IDisposable
     public Task<BuildResult> BuildAsync(string project, CancellationToken cancellationToken, params string[] globalProperties) =>
         DotNetAsync(cancellationToken, ["build", $"{project}/{project}.csproj", .. globalProperties.Select(property => "-p:" + property)]);
 
+    public Task<BuildResult> PackAsync(string project, string version, CancellationToken cancellationToken) =>
+        DotNetAsync(cancellationToken, "pack", $"{project}/{project}.csproj", $"-p:PackageVersion={version}", $"-p:PackageOutputPath={Packages}");
+
+    public bool Packed(string project, string version) => File.Exists(Path.Combine(Packages, $"{project}.{version}.nupkg"));
+
     public async Task<BuildResult> DotNetAsync(CancellationToken cancellationToken, params string[] arguments)
     {
         var start = new ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet")
@@ -77,7 +84,7 @@ internal sealed partial class BuildFixture : IDisposable
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(_buildTimeout);
-        using var process = Process.Start(start) ?? throw new InvalidOperationException("dotnet build did not start.");
+        using var process = Process.Start(start) ?? throw new InvalidOperationException($"dotnet {string.Join(' ', arguments)} did not start.");
         try
         {
             var output = process.StandardOutput.ReadToEndAsync(timeout.Token);
