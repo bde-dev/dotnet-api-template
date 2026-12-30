@@ -38,22 +38,12 @@ public sealed class FailureReplyTests
         var root = await InteractionScenario.FinishAsync(host, sent);
 
         Assert.Equal([sent.CallbackPath, sent.FollowUpPath], InteractionScenario.SentAfterStart(discord).Select(reply => reply.Path), StringComparer.Ordinal);
-        AssertSentenceAndReference(JsonNode.Parse(InteractionScenario.SentAfterStart(discord)[1].Body), root);
-    }
-
-    [Fact]
-    public async Task AFollowUpToAnAnswerThatWasNoDeferralIsSentAsPrivate()
-    {
-        using var discord = new FakeDiscord();
-        await using var host = await InteractionScenario.StartAsync(discord, async interaction =>
+        var followUp = JsonNode.Parse(InteractionScenario.SentAfterStart(discord)[1].Body);
+        AssertSentenceAndReference(followUp, root);
+        if (!deferred)
         {
-            await interaction.SendResponseAsync(InteractionCallback.Message("working on it"));
-            throw new InvalidOperationException("the shelf is empty");
-        });
-
-        await InteractionScenario.FinishAsync(host, await InteractionScenario.SendAsync(discord, InteractionKind.SlashCommand));
-
-        AssertPrivate(JsonNode.Parse(InteractionScenario.SentAfterStart(discord)[1].Body));
+            AssertPrivate(followUp);
+        }
     }
 
     [Fact]
