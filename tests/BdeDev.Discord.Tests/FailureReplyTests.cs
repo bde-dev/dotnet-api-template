@@ -65,7 +65,9 @@ public sealed class FailureReplyTests
         var sent = await discord.ButtonAsync("nobody-handles-this");
         var root = await InteractionScenario.FinishAsync(host, sent);
 
-        AssertSentenceAndReference(JsonNode.Parse(Assert.Single(InteractionScenario.SentAfterStart(discord)).Body)?["data"], root);
+        var message = JsonNode.Parse(Assert.Single(InteractionScenario.SentAfterStart(discord)).Body)?["data"];
+        AssertSentenceAndReference(message, root);
+        AssertPrivate(message);
     }
 
     private static void AssertPrivate(JsonNode? message) => Assert.Equal((int)MessageFlags.Ephemeral, (int?)message?["flags"]);
