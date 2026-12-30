@@ -19,12 +19,13 @@ public sealed class FailureReplyTests
         var reply = Assert.Single(InteractionScenario.SentAfterStart(discord));
         Assert.Equal(sent.CallbackPath, reply.Path);
         AssertSentenceAndReference(JsonNode.Parse(reply.Body)?["data"], root);
+        AssertPrivate(JsonNode.Parse(reply.Body)?["data"]);
     }
 
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task AHandlerThatAnsweredBeforeItThrewGetsAFollowUp(bool deferred)
+    public async Task AHandlerThatAnsweredBeforeItThrewIsFollowedByTheSentenceAndTheTraceId(bool deferred)
     {
         using var discord = new FakeDiscord();
         await using var host = await InteractionScenario.StartAsync(discord, async interaction =>
@@ -41,6 +42,21 @@ public sealed class FailureReplyTests
     }
 
     [Fact]
+    public async Task AFollowUpToAnAnswerThatWasNoDeferralIsSentAsPrivate()
+    {
+        using var discord = new FakeDiscord();
+        await using var host = await InteractionScenario.StartAsync(discord, async interaction =>
+        {
+            await interaction.SendResponseAsync(InteractionCallback.Message("working on it"));
+            throw new InvalidOperationException("the shelf is empty");
+        });
+
+        await InteractionScenario.FinishAsync(host, await InteractionScenario.SendAsync(discord, InteractionKind.SlashCommand));
+
+        AssertPrivate(JsonNode.Parse(InteractionScenario.SentAfterStart(discord)[1].Body));
+    }
+
+    [Fact]
     public async Task AnInteractionWithNoHandlerIsAnsweredTheSameWay()
     {
         using var discord = new FakeDiscord();
@@ -52,9 +68,8 @@ public sealed class FailureReplyTests
         AssertSentenceAndReference(JsonNode.Parse(Assert.Single(InteractionScenario.SentAfterStart(discord)).Body)?["data"], root);
     }
 
-    private static void AssertSentenceAndReference(JsonNode? message, OtlpPayload.Span root)
-    {
+    private static void AssertPrivate(JsonNode? message) => Assert.Equal((int)MessageFlags.Ephemeral, (int?)message?["flags"]);
+
+    private static void AssertSentenceAndReference(JsonNode? message, OtlpPayload.Span root) =>
         Assert.Equal($"Something went wrong while handling that. Reference: {root.TraceId}", (string?)message?["content"]);
-        Assert.Equal((int)MessageFlags.Ephemeral, (int?)message?["flags"]);
-    }
 }

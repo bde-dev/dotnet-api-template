@@ -20,6 +20,8 @@ internal sealed class FakeGatewayConnection(FakeGateway gateway) : IWebSocketCon
     private ReadOnlyMemory<byte> _unread;
     private int _sequence;
 
+    public bool IsClosed { get; private set; }
+
     public int? CloseStatus { get; private set; }
 
     public string? CloseStatusDescription { get; private set; }
@@ -80,7 +82,12 @@ internal sealed class FakeGatewayConnection(FakeGateway gateway) : IWebSocketCon
         return ValueTask.CompletedTask;
     }
 
-    public void Abort() => _toBot.Writer.TryComplete();
+    public void Abort()
+    {
+        IsClosed = true;
+        _toBot.Writer.TryComplete();
+        gateway.Closed(this);
+    }
 
     public void Dispose() => Abort();
 

@@ -58,12 +58,11 @@ public sealed class ShutdownTests
 
         var stopping = host.StopAndFlushAsync();
         await Task.WhenAny(stopping, Task.Delay(_longEnoughToStopWithoutWaiting, TestContext.Current.CancellationToken));
-        var late = await InteractionScenario.SendAsync(discord, InteractionKind.SlashCommand);
+        await Assert.ThrowsAsync<TimeoutException>(() => InteractionScenario.SendAsync(discord, InteractionKind.SlashCommand));
         handler.Release();
         await stopping;
 
         Assert.Single(discord.RepliesTo(running));
-        Assert.Empty(discord.RepliesTo(late));
     }
 
     [Fact]

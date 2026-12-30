@@ -75,11 +75,32 @@ internal sealed class FakeGateway : IWebSocketConnectionProvider
 
     public void InvalidateSession(bool resumable) => EndSession().InvalidateSession(resumable);
 
-    internal Task<FakeGatewayConnection> ReadyConnectionAsync()
+    internal async Task<FakeGatewayConnection> ReadyConnectionAsync()
+    {
+        Task<FakeGatewayConnection> ready;
+        lock (_gate)
+        {
+            ready = _ready.Task;
+        }
+
+        try
+        {
+            return await ready.WaitAsync(FakeDiscord.Patience);
+        }
+        catch (TimeoutException exception)
+        {
+            throw new TimeoutException($"No bot held a ready session within {FakeDiscord.Patience}, so nothing can be sent to one.", exception);
+        }
+    }
+
+    internal void Closed(FakeGatewayConnection connection)
     {
         lock (_gate)
         {
-            return _ready.Task.WaitAsync(FakeDiscord.Patience);
+            if (_ready.Task.IsCompletedSuccessfully && ReferenceEquals(_ready.Task.Result, connection))
+            {
+                _ready = NextReady();
+            }
         }
     }
 
@@ -181,6 +202,11 @@ internal sealed class FakeGateway : IWebSocketConnectionProvider
     {
         lock (_gate)
         {
+            if (connection.IsClosed)
+            {
+                return;
+            }
+
             if (_ready.Task.IsCompleted)
             {
                 _ready = NextReady();

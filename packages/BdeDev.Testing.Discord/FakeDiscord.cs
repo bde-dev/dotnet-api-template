@@ -282,7 +282,7 @@ public sealed class FakeDiscord : IDisposable
     public IReadOnlyList<DiscordRequest> RepliesTo(SentInteraction sent)
     {
         ArgumentNullException.ThrowIfNull(sent);
-        return [.. Requests.Where(request => string.Equals(request.Path, sent.CallbackPath, StringComparison.Ordinal) || request.Path.StartsWith(sent.FollowUpPath, StringComparison.Ordinal))];
+        return [.. Requests.Where(request => sent.IsAnsweredAt(request.Path))];
     }
 
     /// <summary>The bot's first answer to an interaction, a deferral included, once it has arrived.</summary>
