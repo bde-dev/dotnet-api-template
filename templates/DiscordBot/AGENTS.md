@@ -100,6 +100,8 @@ That repository may say no, and a release takes time. Until one carries the libr
 
 Enforced: `scripts/check-pins.sh`, which `.github/workflows/ci.yml` runs before restore and which reads MSBuild's evaluation of every project and fails on a pin that is neither `BdeDev.*` nor listed, a pin outside `Directory.Packages.props`, or a version on a reference.
 
+A known advisory on any package in the graph, direct or transitive, fails the build when it is high or critical (`NU1903`, `NU1904`) and is a warning when it is low or moderate (`NU1901`, `NU1902`). Take the `BdeDev.*` bump that carries the patched version. Until one does, pin the patched version of the package the advisory names, on this bot's exception list as above, and remove the pin when the bump arrives. Turning the audit down or suppressing the advisory fails the build. Enforced: `BdeDev.Build` (`BDE0023`).
+
 ## Taking a new version
 
 Move every `BdeDev.*` pin to the same version and build; each rule's error says what to change. `renovate.json` groups the pins into one pull request, but only when a Renovate instance runs on this repository, with a host rule for `nuget.pkg.github.com` that holds a `read:packages` token. Without one, bump by hand.
