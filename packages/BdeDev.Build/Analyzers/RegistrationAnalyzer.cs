@@ -106,7 +106,7 @@ public sealed class RegistrationAnalyzer : DiagnosticAnalyzer
     {
         SimpleNameSyntax name when !IsInNameOf(name) && MethodNamedBy(name, context) is { } method => TypesOf(method),
         TypeOfExpressionSyntax handed when IsHandedOn(handed) && context.SemanticModel.GetSymbolInfo(handed.Type, context.CancellationToken).Symbol is INamedTypeSymbol type => [type],
-        BaseObjectCreationExpressionSyntax created when (created.Parent is MemberAccessExpressionSyntax || IsHandedOn(created))
+        BaseObjectCreationExpressionSyntax created when IsPutToUse(created)
             && context.SemanticModel.GetTypeInfo(created, context.CancellationToken).Type is INamedTypeSymbol type => [type, .. type.TypeArguments.OfType<INamedTypeSymbol>()],
         _ => [],
     };
@@ -128,15 +128,40 @@ public sealed class RegistrationAnalyzer : DiagnosticAnalyzer
     private static bool IsInNameOf(SyntaxNode node) =>
         node.Ancestors().OfType<InvocationExpressionSyntax>().Any(call => call.Expression is IdentifierNameSyntax { Identifier.ValueText: "nameof" });
 
-    private static bool IsHandedOn(ExpressionSyntax expression)
+    private static bool IsPutToUse(ExpressionSyntax created)
     {
-        SyntaxNode value = expression;
-        while (value.Parent is ParenthesizedExpressionSyntax or CastExpressionSyntax or ConditionalExpressionSyntax or PostfixUnaryExpressionSyntax or SwitchExpressionArmSyntax or SwitchExpressionSyntax)
+        var value = created;
+        while (Unwrapped(value) is MemberAccessExpressionSyntax member)
+        {
+            value = member;
+            if (member.Parent is InvocationExpressionSyntax call)
+            {
+                if (call.ArgumentList.Arguments.Count > 0)
+                {
+                    return true;
+                }
+
+                value = call;
+            }
+        }
+
+        return IsHandedOn(value);
+    }
+
+    private static SyntaxNode? Unwrapped(SyntaxNode value)
+    {
+        while (value.Parent is ParenthesizedExpressionSyntax or CastExpressionSyntax or ConditionalExpressionSyntax or PostfixUnaryExpressionSyntax or SwitchExpressionArmSyntax or SwitchExpressionSyntax
+            || value.Parent.IsKind(SyntaxKind.CoalesceExpression) || value.Parent.IsKind(SyntaxKind.AsExpression))
         {
             value = value.Parent;
         }
 
-        return value.Parent switch
+        return value.Parent;
+    }
+
+    private static bool IsHandedOn(ExpressionSyntax expression)
+    {
+        return Unwrapped(expression) switch
         {
             ArgumentSyntax or InitializerExpressionSyntax or ExpressionElementSyntax or EqualsValueClauseSyntax => true,
             ReturnStatementSyntax or YieldStatementSyntax or ArrowExpressionClauseSyntax or LambdaExpressionSyntax => true,
