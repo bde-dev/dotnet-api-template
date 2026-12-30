@@ -1655,7 +1655,7 @@ text_check "build.yml's check jobs have at least ten steps that check, build or 
 same "text check: each of them reports whatever failed before it in its job, so its if: names !cancelled()" "$(grep -vF "if: \${{ !cancelled() && " <<<"$suites" || true)" ""
 same "text check: build.yml runs each suite in one job" \
   "$(grep -oE 'check-dotnet-major.sh|check-pins.sh|check-stamped-ci-restores.sh|release-flow.sh|working-directory: [A-Za-z./]+' <<<"$(for check in $checks; do job_block build.yml "$check"; done)" | sed 's/^working-directory: //' | paste -sd' ' -)" \
-  "check-dotnet-major.sh check-pins.sh check-stamped-ci-restores.sh templates/WebApi samples/Todo release-flow.sh tests/BdeDev.Observability.Tests tests/BdeDev.Build.Analyzers.Tests tests/BdeDev.Ownership.Tests tests/BdeDev.Templates.Tests tests/BdeDev.Templates.Tests"
+  "check-dotnet-major.sh check-pins.sh check-stamped-ci-restores.sh templates/WebApi samples/Todo release-flow.sh tests/BdeDev.Observability.Tests tests/BdeDev.Build.Analyzers.Tests tests/BdeDev.Ownership.Tests tests/BdeDev.Api.Tests tests/BdeDev.Templates.Tests tests/BdeDev.Templates.Tests"
 same "text check: the job that tests the sample builds its image from the same pack, whatever failed before it" \
   "$(job_block build.yml applications | grep -B1 -F "run: docker build --build-context repository=. -f samples/Todo/src/Todo.Api/Dockerfile samples/Todo" | grep -cF "if: \${{ !cancelled() && steps.pack.outcome == 'success' }}" || true)" 1
 text_check "build.yml resolves the commit once, in the pack job, which hands it over" \

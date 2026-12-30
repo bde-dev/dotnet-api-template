@@ -248,6 +248,15 @@ jobs:
           dotnet format --verify-no-changes --no-restore
           dotnet test --no-build
 
+      - name: The API package's tests build with warnings as errors, are format-clean and pass
+        if: ${{ !cancelled() && steps.pack.outcome == 'success' }}
+        working-directory: tests/BdeDev.Api.Tests
+        run: |
+          dotnet restore
+          dotnet build --no-restore -warnaserror
+          dotnet format --verify-no-changes --no-restore
+          dotnet test --no-build
+
       - name: The template tests build with warnings as errors and are format-clean
         if: ${{ !cancelled() && steps.pack.outcome == 'success' }}
         working-directory: tests/BdeDev.Templates.Tests
