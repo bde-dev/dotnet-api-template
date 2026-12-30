@@ -21,6 +21,7 @@ public sealed class ConnectionStateTests
     [StringSyntax(StringSyntaxAttribute.Json)]
     private const string PresenceHoldingAnIdentify = """{"op":3,"d":{"op":2}}""";
 
+    private static readonly TimeSpan _steppedByTheTwoReadingsOfAssertBothSay = 2 * DiscordHost.ReadinessIsSharedFor;
     private static readonly TimeSpan _secondsReadinessMayLag = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan _betweenHeartbeats = TimeSpan.FromMilliseconds(100);
 
@@ -140,7 +141,7 @@ public sealed class ConnectionStateTests
         discord.AcknowledgesHeartbeats = false;
         await AssertMoreHeartbeatsArriveAsync(discord);
 
-        clock.Advance(TimeSpan.FromSeconds(89));
+        clock.Advance(TimeSpan.FromSeconds(89) - _steppedByTheTwoReadingsOfAssertBothSay);
         await AssertBothSayAsync(host, connected: true);
         Assert.Equal(1, discord.Connections);
 
