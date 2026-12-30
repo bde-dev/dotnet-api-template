@@ -330,7 +330,10 @@ changed, stamp the new version beside your project with the same name and symbol
     `Program.cs` makes one call per concern; see [Adding a dependency](#adding-a-dependency).
     `BdeDev.Data.Postgres`'s `AddDatabase` always registers the context's options as a
     singleton, on every stamp with a database, because a message bus builds contexts outside
-    a request; the context itself stays scoped.
+    a request; the context itself stays scoped. `BdeDev.Auth` answers 401 to a token whose
+    `sub` is missing or blank, also in a service that sets its own `JwtBearerOptions.Events`
+    with `Configure`; one that sets `EventsType`, or replaces the events in a `PostConfigure`,
+    loses that refusal and makes it itself.
   - `BdeDev.Messaging.Contracts`: what a Contracts project needs to declare its messages
     (Wolverine's identity attributes), which live in `WolverineFx`, so a service that consumes the
     contracts takes that library and what it depends on, `Microsoft.Extensions.Hosting` and its
