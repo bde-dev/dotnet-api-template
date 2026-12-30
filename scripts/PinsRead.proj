@@ -2,6 +2,7 @@
 
   <PropertyGroup>
     <OwnPin>//*[local-name()='PackageVersion'][starts-with(@Include, 'BdeDev.')]</OwnPin>
+    <StaleVersion>0.0.1</StaleVersion>
   </PropertyGroup>
 
   <Target Name="Read">

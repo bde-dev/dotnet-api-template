@@ -1614,6 +1614,12 @@ central() {
 dep() {
   jq -cn --arg name "$1" --arg new "$2" --arg skip "${3:-}" --arg current "${4:-0.0.9}" '{depName: $name, currentValue: "0.0.1", currentVersion: $current, skipReason: (if $skip == "" then null else $skip end), warnings: [], updates: (if $new == "" then [] else [{newVersion: $new, branchName: "renovate/bdedev-opinions"}] end)}'
 }
+reached_dep() {
+  jq -cn --arg name "$1" '"https://nuget.pkg.github.com/acme/index.json" as $feed | {datasource: "nuget", depType: "nuget", depName: $name, currentValue: "0.0.1", registryUrls: [$feed], packageName: $name, updates: [], versioning: "nuget", warnings: [], sourceUrl: "https://github.com/acme/widgets", registryUrl: $feed, skipReason: "invalid-value"}'
+}
+unreached_dep() {
+  jq -cn --arg name "$1" '{datasource: "nuget", depType: "nuget", depName: $name, currentValue: "0.0.1", registryUrls: ["https://nuget.pkg.github.com/acme/index.json"], packageName: $name, updates: [], versioning: "nuget", warnings: [{topic: $name, message: "Failed to look up nuget package \($name): no-result"}]}'
+}
 report_check() {
   expect "$1" "$2" "$3" bash "$source_root/scripts/canary-renovate-report.sh" "$work/report.json" "$4" "$work/stamp"
 }
@@ -1642,10 +1648,31 @@ report_check "the report check passes a candidate when both released pins move o
 feed_versions BdeDev.Build 0.1.1-rc.1
 renovate_report "$(central "[$(dep BdeDev.Api 0.1.0),$(dep BdeDev.Build "")]")"
 report_check "the report check passes a candidate that first releases BdeDev.Build, whose only feed version is 0.1.1-rc.1, with no update for it" 0 "1 with a release moved on renovate/bdedev-opinions, 1 first released by this candidate" 0.1.1-rc.1
+renovate_report "$(central "[$(dep BdeDev.Api 0.1.0),$(reached_dep BdeDev.Build)]")"
+report_check "the report check passes a candidate that first releases BdeDev.Build when Renovate reached the feed and found no release to resolve the pin to" 0 "1 with a release moved on renovate/bdedev-opinions, 1 first released by this candidate" 0.1.1-rc.1
+renovate_report "$(central "[$(dep BdeDev.Api 0.1.0),$(unreached_dep BdeDev.Build)]")"
+report_check "a first release whose lookup failed is still refused" 1 "made no clean lookup in Directory.Packages.props for these pins it holds: BdeDev.Build" 0.1.1-rc.1
+renovate_report "$(central "[$(dep BdeDev.Api 0.1.0),$(reached_dep BdeDev.Build | jq -c '.warnings = [{topic: "BdeDev.Build", message: "Failed to look up nuget package BdeDev.Build"}]')]")"
+report_check "so is one that reached the feed and carries a warning" 1 "for these pins it holds: BdeDev.Build" 0.1.1-rc.1
+renovate_report "$(central "[$(dep BdeDev.Api 0.1.0),$(reached_dep BdeDev.Build | jq -c 'del(.registryUrl)')]")"
+report_check "so is one whose report names no feed that answered for it" 1 "for these pins it holds: BdeDev.Build" 0.1.1-rc.1
+renovate_report "$(central "[$(dep BdeDev.Api 0.1.0),$(reached_dep BdeDev.Build)]")"
+report_check "a release never passes on a pin Renovate resolved to nothing" 1 "for these pins it holds: BdeDev.Build" 0.1.1
+feed_versions BdeDev.Build
+report_check "a package the feed's API lists with no version is refused" 1 "lists no version of BdeDev.Build" 0.1.1-rc.1
+feed_versions BdeDev.Build 0.1.0 0.1.1-rc.1
+report_check "a package with a release on the feed still needs a clean lookup" 1 "for these pins it holds, which have a release on the feed: BdeDev.Build" 0.1.1-rc.1
+feed_versions BdeDev.Build 0.1.1-rc.1
 renovate_report "$(central "[$(dep BdeDev.Api ""),$(dep BdeDev.Build "")]")"
 report_check "with one new package, the established BdeDev.Api still needs its grouped update" 1 "which have a newer release on the feed: BdeDev.Api" 0.1.1-rc.1
 renovate_report "$(central "[$(dep BdeDev.Api 0.1.1),$(dep BdeDev.Build 0.1.0)]")"
 report_check "the release canary still needs every pin, the new one included, at exactly 0.1.1" 1 "did not propose 0.1.1 on renovate/bdedev-opinions in Directory.Packages.props for: BdeDev.Build" 0.1.1
+renovate_report "$(central "[$(dep BdeDev.Api 0.1.1),$(dep BdeDev.Build "" "" 0.1.1)]")"
+report_check "the release canary passes a package whose only release is this one, since Renovate resolves its stale pin straight to it" 0 "all 2 BdeDev.* pins of Directory.Packages.props move to 0.1.1 on renovate/bdedev-opinions, 1 of them first released at it" 0.1.1
+renovate_report "$(central "[$(dep BdeDev.Api 0.1.1),$(dep BdeDev.Build 0.1.0 "" 0.1.1)]")"
+report_check "but not one that Renovate would move anywhere else" 1 "did not propose 0.1.1 on renovate/bdedev-opinions in Directory.Packages.props for: BdeDev.Build" 0.1.1
+renovate_report "$(central "[$(dep BdeDev.Api 0.1.1),$(dep BdeDev.Build "" "" 0.1.1 | jq -c '.currentValue = "0.1.1"')]")"
+report_check "nor a pin nobody made stale, which resolves to 0.1.1 whatever was released before it" 1 "did not propose 0.1.1 on renovate/bdedev-opinions in Directory.Packages.props for: BdeDev.Build" 0.1.1
 feed_versions BdeDev.Api 0.1.0 0.1.1-rc.1
 feed_versions BdeDev.Build 0.1.0 0.1.1-rc.1
 renovate_report "$(central "[$(dep BdeDev.Api "" "" 0.1.0),$(dep BdeDev.Build "" "" 0.1.0)]")"

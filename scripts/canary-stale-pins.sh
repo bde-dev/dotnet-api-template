@@ -13,7 +13,8 @@ fail() {
 [[ -f "$1" ]] || fail "no $1"
 props="$(realpath "$1")"
 reader="$(dirname "$(realpath "$0")")/PinsRead.proj"
-stale=0.0.1
+stale="$(dotnet msbuild "$reader" -nologo -getProperty:StaleVersion)" || fail "could not read the stale version from $reader"
+[[ -n "$stale" ]] || fail "$reader names no stale version"
 
 own_pins() {
   local json
@@ -27,7 +28,7 @@ before="$(own_pins)"
 count="$(sed '/^$/d' <<<"$before" | wc -l)"
 ((count > 0)) || fail "$props pins no BdeDev.* package, so there is nothing to make stale"
 
-dotnet msbuild "$reader" -nologo -v:quiet -t:Stale -p:PinsFile="$props" -p:StaleVersion="$stale" >/dev/null ||
+dotnet msbuild "$reader" -nologo -v:quiet -t:Stale -p:PinsFile="$props" >/dev/null ||
   fail "could not write $stale into the BdeDev.* pins of $props"
 
 after="$(own_pins)"
