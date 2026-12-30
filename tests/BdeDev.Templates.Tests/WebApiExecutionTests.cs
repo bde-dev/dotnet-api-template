@@ -74,7 +74,8 @@ public sealed partial class WebApiExecutionTests : IClassFixture<WebApiExecution
     public async Task TheAllSymbolsStampWithBenchmarksRestoresAndBuildsCleanFromThisPack()
     {
         string[] args = ["--database=postgres", "--auth=jwt", "--cache=valkey", "--messaging=wolverine", "--benchmarks"];
-        await CreateRestoreAndBuild(TemplateTestUtilities.GetProjectNameForArgs(args, "WebApi"), args);
+        var project = await CreateRestoreAndBuild(TemplateTestUtilities.GetProjectNameForArgs(args, "WebApi"), args);
+        await _fixture.AssertEveryBenchmarkRunsAsync(project, stampedBenchmarks: 2, TestContext.Current.CancellationToken);
     }
 
     [Theory]
@@ -237,7 +238,7 @@ public sealed partial class WebApiExecutionTests : IClassFixture<WebApiExecution
         return project;
     }
 
-    private async Task CreateRestoreAndBuild(string projectName, string[] args)
+    private async Task<Project> CreateRestoreAndBuild(string projectName, string[] args)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
 
@@ -249,6 +250,7 @@ public sealed partial class WebApiExecutionTests : IClassFixture<WebApiExecution
         _fixture.AssertRestoredFromThisPack();
         await _fixture.BuildProjectAsync(project, cancellationToken);
         await _fixture.AssertStampUntouchedAsync(project, cancellationToken);
+        return project;
     }
 
     [GeneratedRegex(@"(^|\s)error( [A-Za-z]+[0-9]+)?\s*:", RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 1000)]

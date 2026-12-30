@@ -1520,6 +1520,8 @@ same "the README's config names the variable that holds the token, never the tok
 same "the README's install leaves nothing behind in the home folder" "$(find "$work/stranger" -type f)" ""
 same "text check: the README asks for no token but one limited to read:packages, and never writes one to NuGet's own config" \
   "$(grep -nE 'gh auth|nuget add source|clear-text' "$source_root/README.md" "$source_root"/templates/*/nuget.stamp.config || true)" ""
+text_check "benchmarks.yml fails a run that executed no benchmark, whatever BenchmarkDotNet exits with" \
+  has_all "$(cat "$workflow/benchmarks.yml")" "set -o pipefail" "grep -qE 'executed benchmarks: [1-9]'"
 text_check "benchmarks.yml installs through canary-install.sh" grep -qF "bash repo/scripts/canary-install.sh" "$workflow/benchmarks.yml"
 same "text check: every rule the ZAP scan ignores carries its reason, so the lines of tests/zap/rules.tsv without one number" \
   "$(grep -cvE $'^[0-9]+\tIGNORE\t\\([^ )].{19,}\\)$' "$source_root/tests/zap/rules.tsv")" 0

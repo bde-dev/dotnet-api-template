@@ -16,7 +16,10 @@ public static class AuthExtensions
     /// Adds the Bearer scheme with claims kept as the token carries them, refuses to start without an
     /// authority (or signing keys) and an audience, requires an authenticated caller on every endpoint
     /// that does not allow anonymous access, and declares the bearer scheme in every OpenAPI document.
-    /// A token without a <c>sub</c> claim names no caller and is refused as an invalid token.
+    /// A token whose <c>sub</c> claim is missing or blank names no caller and is refused as an invalid token.
+    /// A service that sets its own <see cref="JwtBearerOptions.Events"/> with <c>Configure</c> keeps that refusal, which runs
+    /// before its <see cref="JwtBearerEvents.OnTokenValidated"/>. One that sets an events type, or replaces the events in a
+    /// <c>PostConfigure</c> of its own, loses it and refuses such tokens itself.
     /// </summary>
     /// <param name="builder">The application builder.</param>
     public static WebApplicationBuilder AddAuth(this WebApplicationBuilder builder)
@@ -47,7 +50,7 @@ public static class AuthExtensions
         var next = options.Events.OnTokenValidated;
         options.Events.OnTokenValidated = context =>
         {
-            if (string.IsNullOrEmpty(context.Principal?.FindFirst("sub")?.Value))
+            if (string.IsNullOrWhiteSpace(context.Principal?.FindFirst("sub")?.Value))
             {
                 context.Fail("The token carries no sub claim.");
                 return Task.CompletedTask;

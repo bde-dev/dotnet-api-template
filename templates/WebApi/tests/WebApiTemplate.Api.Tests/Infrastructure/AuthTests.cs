@@ -55,11 +55,14 @@ public sealed class AuthTests(ApiFixture factory)
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
-    [Fact]
-    public async Task TokenWithoutASubjectIsRejected()
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData(" \t")]
+    public async Task TokenWithoutASubjectIsRejected(string? subject)
     {
         using var client = factory.CreateClient();
-        client.UseBearer(TokenWithoutASubject(factory.Jwt));
+        client.UseBearer(TokenWithSubject(factory.Jwt, subject));
 
         using var response = await client.GetAsync(_me, TestContext.Current.CancellationToken);
 
@@ -91,11 +94,12 @@ public sealed class AuthTests(ApiFixture factory)
         Assert.Equal("alice", me?.Subject);
     }
 
-    private static string TokenWithoutASubject(TestJwtIssuer issuer) =>
+    private static string TokenWithSubject(TestJwtIssuer issuer, string? subject) =>
         new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
         {
             Issuer = issuer.Issuer,
             Audience = issuer.Audience,
+            Claims = subject is null ? null : new Dictionary<string, object>(StringComparer.Ordinal) { ["sub"] = subject },
             Expires = DateTime.UtcNow.AddMinutes(5),
             SigningCredentials = new SigningCredentials(issuer.Key, SecurityAlgorithms.HmacSha256),
         });

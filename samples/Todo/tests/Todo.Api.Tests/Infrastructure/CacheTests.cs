@@ -29,17 +29,19 @@ public sealed class CacheTests(ApiFixture fixture)
         Assert.Contains(fresh.Items, i => string.Equals(i.Title, "Milk", StringComparison.Ordinal));
     }
 
-    [Fact]
-    public async Task AFillThatAWriteOvertakesLeavesNothingStale()
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task AFillThatAWriteOvertakesLeavesNothingStale(int readsBeforeTheWrite)
     {
-        var afterTheNextRead = new AfterTheNextRead("todo_items");
+        var afterARead = new AfterARead("todo_items", readsBeforeTheWrite);
         using var host = fixture.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
-            services.ConfigureDbContext<AppDbContext>(options => options.AddInterceptors(afterTheNextRead))));
+            services.ConfigureDbContext<AppDbContext>(options => options.AddInterceptors(afterARead))));
         using var client = host.CreateClient();
         using var elsewhere = fixture.CreateClient();
         var created = await client.CreateListAsync("Overtake me");
         var list = new Uri($"/lists/{created.Id}", UriKind.Relative);
-        afterTheNextRead.Do(() => client.AddItemAsync(created.Id, "Milk"));
+        afterARead.Do(() => client.AddItemAsync(created.Id, "Milk"));
 
         _ = await client.GetFromJsonAsync<GetList.Response>(list, TestContext.Current.CancellationToken);
         var after = await client.GetFromJsonAsync<GetList.Response>(list, TestContext.Current.CancellationToken);
@@ -111,17 +113,19 @@ public sealed class CacheTests(ApiFixture fixture)
         return (Guid)(await command.ExecuteScalarAsync(TestContext.Current.CancellationToken))!;
     }
 
-    private sealed class AfterTheNextRead(string table) : DbCommandInterceptor
+    private sealed class AfterARead(string table, int reads) : DbCommandInterceptor
     {
         private Func<Task>? _write;
+        private int _seen;
 
         public void Do(Func<Task> write) => _write = write;
 
         public override async ValueTask<DbDataReader> ReaderExecutedAsync(
             DbCommand command, CommandExecutedEventData eventData, DbDataReader result, CancellationToken cancellationToken = default)
         {
-            if (command.CommandText.Contains($"FROM {table} ", StringComparison.Ordinal)
-                && Interlocked.Exchange(ref _write, value: null) is { } write)
+            if (_write is { } write
+                && command.CommandText.Contains($"FROM {table} ", StringComparison.Ordinal)
+                && Interlocked.Increment(ref _seen) == reads)
             {
                 await write();
             }

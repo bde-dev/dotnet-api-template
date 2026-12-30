@@ -175,7 +175,9 @@ imported or not, because a file nothing imports today can be imported tomorrow. 
 also holds an unrelated project is refused on that project's `NoWarn`. `bin`, `obj` and `node_modules`
 are not read. Of another checkout nested inside this one, such as a worktree or a submodule, only the
 files an `<Import>` reaches are read. The import is followed as it is written, so a path built
-entirely by a function or a property is not followed.
+entirely by a function or a property is not followed. An import path that starts with a property is
+matched by the part after it, so a file in a nested checkout whose path ends the same way is read
+too, unless the service has such a file of its own.
 
 - A project's name is PascalCase, each dot-separated part an upper-case letter followed by
   letters and digits only (`BDE0022`), checked before anything else builds.
@@ -190,7 +192,9 @@ entirely by a function or a property is not followed.
   stamps do. The rule catches the one that was forgotten: the type, one of its methods or an
   instance has to be handed on, to a call, a collection or a variable, so a bare `nameof` or a
   discarded `typeof` satisfies nothing. It does not follow where the value leads, so a
-  `.Handler<T>()` on routes no host uses still passes.
+  `.Handler<T>()` on routes no host uses still passes. It also refuses two shapes that do
+  register: an instance written under `??` or `as`, and a method reached by reflection; name the
+  type in a call of its own there.
 - The project's own namespaces are imported in `GlobalUsings.cs` only, and an `extension(...)`
   block holds extension properties or static members, never only instance methods.
 - SQL handed to EF as raw text, or to an ADO.NET command, is a compile-time constant
@@ -361,7 +365,15 @@ changed, stamp the new version beside your project with the same name and symbol
     `Program.cs` makes one call per concern; see [Adding a dependency](#adding-a-dependency).
     `BdeDev.Data.Postgres`'s `AddDatabase` always registers the context's options as a
     singleton, on every stamp with a database, because a message bus builds contexts outside
-    a request; the context itself stays scoped.
+    a request; the context itself stays scoped. `BdeDev.Auth` answers 401 to a token whose
+    `sub` is missing or blank, also in a service that sets its own `JwtBearerOptions.Events`
+    with `Configure`; one that sets `EventsType`, or replaces the events in a `PostConfigure`,
+    loses that refusal and makes it itself.
+    `BdeDev.Benchmarks` runs every benchmark in the benchmark host's own process, because the
+    project BenchmarkDotNet would otherwise generate for each one breaks the house rules, and
+    BenchmarkDotNet knows no runtime newer than its own release. The benchmarks share one runtime,
+    its heap and what it has already compiled, so the numbers of one run compare with each other;
+    they are less isolated than a process each, and one run cannot compare two runtimes.
   - `BdeDev.Discord`: a Discord bot on NetCord, wired by one call, `AddDiscordBot`, in which the
     app declares its command, button, select menu and modal modules. Text, user, role, mentionable
     and channel select menus each have their own declaration. The bot connects out over
@@ -445,7 +457,7 @@ else: run `scripts/pack.sh` first, then `dotnet test` in the project's folder.
   symbols (one stamp for a template with none), read from `template.json` and generated as their full product, with only the combinations that
   stamp the same project as another pruned, each stamped once beside that other and compared with
   it byte for byte; `--benchmarks` has one case, on the stamp with every
-  other symbol set. The default stamp also runs its own `FloorTests` in the default layer. Each case stamps from a custom hive the template is installed into from
+  other symbol set, which also runs the stamped benchmarks as a dry job and counts those that ran. The default stamp also runs its own `FloorTests` in the default layer. Each case stamps from a custom hive the template is installed into from
   `artifacts/`, checks the agent files with `scripts/check-agent-files.sh`, checks that every
   `BdeDev.*` version written in a stamped project file is the version of the pack and that no
   stamped file names `BdeDevVersion`, restores and builds with warnings as errors, then stamps the
