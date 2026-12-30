@@ -56,7 +56,9 @@ public sealed class <Name>Button : ComponentInteractionModule<ButtonInteractionC
 The message shows it with `new ButtonProperties($"{<Name>Button.Id}:{number}", "<label>", ButtonStyle.Primary)` inside an `ActionRowProperties`, as `src/DiscordBotTemplate/Features/Ping/PingMessage.cs` does.
 
 - What follows each colon in the custom id becomes the next parameter of the method, so its type has to be able to read it.
-- `InteractionCallback.ModifyMessage` changes the message the button sits on. Returning a `string` answers with a new message instead.
+- A button that carries nothing has the bare id, `new ButtonProperties(<Name>Button.Id, ...)`, and its method takes no parameter.
+- What a command and its button both show goes in one static class beside them, `<Name>Message.cs`, with a method for the text and one for the buttons.
+- `InteractionCallback.ModifyMessage` changes the message the button sits on. What it does not set stays as it was: set `Components` to change the buttons, or to `[]` to remove them. A test sees only what the edit set, so an edit whose test reads the button from it sets `Components` again, as `src/DiscordBotTemplate/Features/Ping/PingButton.cs` does. Returning a `string` answers with a new message instead.
 
 ## The other kinds
 
@@ -208,6 +210,9 @@ public sealed class <Name>Tests(BotFixture bot)
 ```
 
 - Press a button the way a person does where you can: read its custom id from the message that shows it, `Assert.Single(answer.Components).CustomId`, as `tests/DiscordBotTemplate.Tests/Features/Ping/PingTests.cs` does. That proves the message and the handler agree.
+- `answer.Text` holds every word a person reads, button labels included, one line for each part. For a message with buttons, compare its start: `Assert.StartsWith("Pong.", answer.Text, StringComparison.Ordinal)`.
+- `answer.Text` does not say whether the bot edited the message or sent a new one. Where that matters, keep what was sent, `var press = await bot.Discord.ButtonAsync(...)`, and after its answer check the callback's type, 7 for an edit and 4 for a new message: `Assert.Equal(7, (int?)JsonNode.Parse((await bot.Discord.AnswerToAsync(press)).Body)?["type"])`, with `using System.Text.Json.Nodes;`.
+- For an answer that varies, such as a dice roll, check its shape with `Assert.Matches`; `Random.Shared` needs no wiring.
 - A module missing from `AddDiscordBot` fails its test with the sentence people get when something goes wrong.
 - A test that throws "Discord refuses the bot's commands" names the command and the limit it breaks.
 - `SelectMenuAsync`, `UserMenuAsync`, `RoleMenuAsync`, `MentionableMenuAsync`, `ChannelMenuAsync` and `ModalAsync` on `bot.Discord` drive the other kinds.
@@ -222,6 +227,6 @@ dotnet format --verify-no-changes
 dotnet test --solution DiscordBotTemplate.slnx
 ```
 
-The build and `dotnet format` are the authority on style: when they reject the new code, change the code to what they ask for.
+Judge `dotnet format` by its exit code: it may print `Warnings were encountered while loading the workspace` and still exit 0, and then there is nothing to fix. The build and `dotnet format` are the authority on style: when they reject the new code, change the code to what they ask for.
 
 Then start it once for real, because the tests fake Discord. This needs the token and the server id, which only the person who runs the bot has, so without them say that this step is still to do. Follow "Running it" in `AGENTS.md`, and check three things: the log says how many application commands were registered and has no Error line, the new command is in Discord's list in that server, and using it gives the answer you expect.
