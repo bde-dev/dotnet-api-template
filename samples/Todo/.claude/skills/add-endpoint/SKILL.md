@@ -52,6 +52,7 @@ public sealed class <Verb><Noun> : IEndpoint
 
 - The route in `Map` is relative; the group it is registered on supplies the prefix.
 - An endpoint without a body has no `Request`, no `Validator` and no filter. An endpoint with a `Request` must nest a `Validator`, or `RequestRecordsHaveValidators` fails.
+- `Created` takes the address of the route that reads the row back. An area with no such route has no address to give: return `TypedResults.Created((string?)null, new Response(...))`, which sends no `Location`.
 - Return `TypedResults` and declare every outcome in the return type, for example `Task<Results<Ok<Response>, NotFound>>`. Errors stay problem+json: return `TypedResults.NotFound()` or `TypedResults.Problem(statusCode: ...)`, never a hand-built body.
 - A new `<Area>` folder is a new namespace: add `global using Todo.Api.Features.<Area>;` to `src/Todo.Api/GlobalUsings.cs` and to `tests/Todo.Api.Tests/GlobalUsings.cs`, in sorted position.
 
@@ -97,12 +98,15 @@ The schema belongs to FluentMigrator; EF Core only maps it.
 3. In `src/Todo.Api/Data/AppDbContext.cs`, add `public DbSet<<Entity>> <Entities> => Set<<Entity>>();` and `modelBuilder.ApplyConfiguration(new <Entity>Configuration());`.
 4. `SchemaDriftTests` picks the new entity up by itself and fails if the migration and the mapping disagree.
 
-A create that clients may retry takes an `Idempotency-Key` header the way `CreateList` does: the key row is inserted with `ON CONFLICT DO NOTHING` in the same transaction as the write, and the unique key decides between 201, a replayed 200 and 409. Never check for a duplicate in memory first. Answer 400 to a key longer than `IdempotencyKey.MaxLength`. Build the replayed response from the request and the key row, never from the entity as it is now: a replay repeats the first answer. `IdempotencyTests` is the test to copy.
+A create takes an `Idempotency-Key` header when a second row would do harm, such as an order or a payment, or when its client retries by itself. Any other create leaves it out, and a retry makes a second row. The `idempotency_keys` table belongs to `todo_lists`, through its foreign key `list_id`, so another area adds a table of its own in its migration, the same shape with a foreign key to its own rows, and maps it as `IdempotencyKey` is mapped.
+
+Such a create reads the header the way `CreateList` does: the key row is inserted with `ON CONFLICT DO NOTHING` in the same transaction as the write, and the unique key decides between 201, a replayed 200 and 409. Never check for a duplicate in memory first. Answer 400 to a key longer than `IdempotencyKey.MaxLength`. Build the replayed response from the request and the key row, never from the entity as it is now: a replay repeats the first answer. `IdempotencyTests` is the test to copy.
 
 ## Scope it to the caller
 
 Every route already requires a token through the fallback policy; add nothing for authentication. Ownership comes from `BdeDev.Ownership` and is declared on the entity, never written into a query:
 
+- Decide first whose the data is: when one caller must not see another's rows, it belongs to its caller. When the request does not say, ask whoever wants the endpoint and do not guess, because a row stored without an owner cannot safely be given one later.
 - Take `CurrentUser user` as a handler parameter, also in a slice that never reads `user`: binding it provisions the caller's `users` row and enters the caller, and `user.Id` is the owner id.
 - An entity the caller owns carries `Guid OwnerId` and declares it: `public sealed record <Entity>(Guid Id, Guid OwnerId, string Name) : IOwnedByCaller;`. Set `OwnerId` from `user.Id` on create.
 - The migration gains the column: `.WithColumn("owner_id").AsGuid().NotNullable().ForeignKey("fk_<entities>_users", "users", "id").Indexed("ix_<entities>_owner_id")`.
@@ -190,4 +194,5 @@ dotnet test --solution Todo.slnx
 ```
 
 The tests start their own containers, so Docker must be running.
+Judge `dotnet format` by its exit code: it may print `Warnings were encountered while loading the workspace` and still exit 0, and then there is nothing to fix.
 The build and `dotnet format` are the authority on style: when they reject the new code, change the code to what they ask for.

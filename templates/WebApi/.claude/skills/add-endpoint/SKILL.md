@@ -60,6 +60,7 @@ public sealed class <Verb><Noun> : IEndpoint
 
 - The route in `Map` is relative; the group it is registered on supplies the prefix.
 - An endpoint without a body has no `Request`, no `Validator` and no filter. An endpoint with a `Request` must nest a `Validator`, or `RequestRecordsHaveValidators` fails.
+- `Created` takes the address of the route that reads the row back. An area with no such route has no address to give: return `TypedResults.Created((string?)null, new Response(...))`, which sends no `Location`.
 - Return `TypedResults` and declare every outcome in the return type, for example `Task<Results<Ok<Response>, NotFound>>`. Errors stay problem+json: return `TypedResults.NotFound()` or `TypedResults.Problem(statusCode: ...)`, never a hand-built body.
 - A new `<Area>` folder is a new namespace: add `global using WebApiTemplate.Api.Features.<Area>;` to `src/WebApiTemplate.Api/GlobalUsings.cs` and to `tests/WebApiTemplate.Api.Tests/GlobalUsings.cs`, in sorted position.
 
@@ -106,7 +107,9 @@ The schema belongs to FluentMigrator; EF Core only maps it.
 3. In `src/WebApiTemplate.Api/Data/AppDbContext.cs`, add `public DbSet<<Entity>> <Entities> => Set<<Entity>>();` and `modelBuilder.ApplyConfiguration(new <Entity>Configuration());`.
 4. `SchemaDriftTests` picks the new entity up by itself and fails if the migration and the mapping disagree.
 
-A create that clients may retry takes an `Idempotency-Key` header the way `CreateTodo` does: the key row is inserted with `ON CONFLICT DO NOTHING` in the same transaction as the write, and the unique key decides between 201, a replayed 200 and 409. Never check for a duplicate in memory first. Answer 400 to a key longer than `IdempotencyKey.MaxLength`. Build the replayed response from the request and the key row, never from the entity as it is now: a replay repeats the first answer. `IdempotencyTests` is the test to copy.
+A create takes an `Idempotency-Key` header when a second row would do harm, such as an order or a payment, or when its client retries by itself. Any other create leaves it out, and a retry makes a second row. The `idempotency_keys` table belongs to `todos`, through its foreign key `todo_id`, so another area adds a table of its own in its migration, the same shape with a foreign key to its own rows, and maps it as `IdempotencyKey` is mapped.
+
+Such a create reads the header the way `CreateTodo` does: the key row is inserted with `ON CONFLICT DO NOTHING` in the same transaction as the write, and the unique key decides between 201, a replayed 200 and 409. Never check for a duplicate in memory first. Answer 400 to a key longer than `IdempotencyKey.MaxLength`. Build the replayed response from the request and the key row, never from the entity as it is now: a replay repeats the first answer. `IdempotencyTests` is the test to copy.
 
 <!--#else -->
 ## Store the data
@@ -119,6 +122,7 @@ The default stamp keeps data in memory. A new area gets its own store class shap
 
 Every route already requires a token through the fallback policy; add nothing for authentication.
 
+- Decide first whose the data is: when one caller must not see another's rows, it belongs to its caller. When the request does not say, ask whoever wants the endpoint and do not guess, because a row stored without an owner cannot safely be given one later.
 - Take `CurrentUser user` as a handler parameter; `user.Subject` is the token's `sub`.
 - A deliberately public route calls `.AllowAnonymous()` in `Map`, and its test proves it answers without a token.
 
@@ -239,4 +243,5 @@ dotnet test --solution WebApiTemplate.slnx
 <!--#if (postgres || valkey) -->
 The tests start their own containers, so Docker must be running.
 <!--#endif -->
+Judge `dotnet format` by its exit code: it may print `Warnings were encountered while loading the workspace` and still exit 0, and then there is nothing to fix.
 The build and `dotnet format` are the authority on style: when they reject the new code, change the code to what they ask for.
