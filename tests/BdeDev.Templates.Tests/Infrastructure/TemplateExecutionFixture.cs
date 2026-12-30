@@ -172,12 +172,54 @@ public abstract class TemplateExecutionFixture : IAsyncLifetime
     internal async Task<StampStart> StartOnComposeEnvironmentAsync(Project project, (string Name, string Value)[] composeInputs, CancellationToken cancellationToken)
     {
         var compose = await File.ReadAllTextAsync(Path.Combine(project.RootPath, "compose.yaml"), cancellationToken);
+        return await StartAsync(project, ComposeEnvironment.OfService(_template.ComposeService, compose, composeInputs), cancellationToken);
+    }
+
+    internal Task<StampStart> StartOutsideDevelopmentAsync(Project project, (string Name, string Value)[] settings, CancellationToken cancellationToken) =>
+        StartAsync(project, [("ASPNETCORE_ENVIRONMENT", "Production"), .. settings], cancellationToken);
+
+    internal async Task AssertEachMissingSettingStopsTheBootAsync(Project project, RequiredSetting[] settings, CancellationToken cancellationToken)
+    {
+        var problems = new List<string>();
+        foreach (var missing in settings)
+        {
+            (string Name, string Value)[] others = [.. settings.Where(setting => setting != missing).Select(setting => (setting.Variable, setting.Value))];
+            var unset = await StartOutsideDevelopmentAsync(project, others, cancellationToken);
+            var empty = await StartOutsideDevelopmentAsync(project, [.. others, (missing.Variable, string.Empty)], cancellationToken);
+            problems.AddRange(ProblemsOf(unset, $"{missing.Package} with {missing.Key} unset", missing));
+            problems.AddRange(ProblemsOf(empty, $"{missing.Package} with {missing.Key} empty", missing));
+        }
+
+        Assert.True(problems.Count == 0, string.Join("\n\n", problems));
+    }
+
+    private static IEnumerable<string> ProblemsOf(StampStart start, string startOf, RequiredSetting missing)
+    {
+        if (start.Listening || start.ExitOutput.Contains("Now listening on", StringComparison.Ordinal))
+        {
+            yield return $"{startOf} listened.";
+            yield break;
+        }
+
+        if (start.ExitCode == 0)
+        {
+            yield return $"{startOf} exited 0.";
+        }
+
+        if (!start.ExitOutput.Contains(missing.Error, StringComparison.Ordinal))
+        {
+            yield return $"{startOf} never said '{missing.Error}':\n{start.ExitOutput}";
+        }
+    }
+
+    private async Task<StampStart> StartAsync(Project project, (string Name, string Value)[] environment, CancellationToken cancellationToken)
+    {
         var address = $"http://127.0.0.1:{FreeLoopbackPort()}";
         var command = WithSandboxRestore(new DotNetCommand(_startTimeout, "run", "--no-build", "--no-launch-profile", "--project", Path.Combine("src", $"{project.Name}{_template.AppProjectSuffix}")))
             .WithWorkingDirectory(project.RootPath)
             .WithEnvironmentVariable("ASPNETCORE_URLS", address);
 
-        foreach (var (name, value) in ComposeEnvironment.OfService(_template.ComposeService, compose, composeInputs))
+        foreach (var (name, value) in environment)
         {
             command.WithEnvironmentVariable(name, value);
         }
@@ -190,11 +232,11 @@ public abstract class TemplateExecutionFixture : IAsyncLifetime
         try
         {
             var exit = await run;
-            return new StampStart(listening, exit.StandardOutput + exit.StandardError);
+            return new StampStart(listening, exit.ExitCode, exit.StandardOutput + exit.StandardError);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            return new StampStart(listening, string.Empty);
+            return new StampStart(listening, ExitCode: null, string.Empty);
         }
     }
 

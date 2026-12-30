@@ -53,21 +53,19 @@ public sealed class DiscordBotExecutionTests : IClassFixture<DiscordBotExecution
         await _fixture.AssertStampUntouchedAsync(project, cancellationToken);
     }
 
-    [Theory]
-    [InlineData("", AnyGuild, "Discord:Token")]
-    [InlineData(MalformedTokenThatIsNeverSentToDiscord, "", "Discord:GuildId")]
-    public async Task ABotStampMissingATokenOrAServerRefusesToStartAndNamesTheSetting(string token, string guild, string setting)
+    [Fact]
+    public async Task ABotStampOutsideDevelopmentStopsAtBootNamingAnyRequiredSettingThatIsMissing()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        var project = await CreateRestoredAndBuiltStamp(token.Length == 0 ? "ComposeStartNoToken" : "ComposeStartNoServer", cancellationToken);
+        var project = await CreateRestoredAndBuiltStamp("RequiredSettings", cancellationToken);
 
-        var start = await _fixture.StartOnComposeEnvironmentAsync(
+        var complete = await _fixture.StartOutsideDevelopmentAsync(
             project,
-            [(ComposeTokenVariable, token), (ComposeGuildVariable, guild)],
+            [.. RequiredSettings.DiscordBot.Select(setting => (setting.Variable, setting.Value))],
             cancellationToken);
 
-        Assert.False(start.Listening, $"The stamp answered its liveness check with no {setting}.");
-        Assert.Contains($"{setting} is not set", start.ExitOutput, StringComparison.Ordinal);
+        Assert.True(complete.Listening, $"The stamp needs a setting that {nameof(RequiredSettings)} does not hold.\n\n{complete.ExitOutput}");
+        await _fixture.AssertEachMissingSettingStopsTheBootAsync(project, RequiredSettings.DiscordBot, cancellationToken);
     }
 
     [Theory]

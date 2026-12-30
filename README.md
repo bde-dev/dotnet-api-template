@@ -466,7 +466,11 @@ else: run `scripts/pack.sh` first, then `dotnet test` in the project's folder.
   symbols (one stamp for a template with none), read from `template.json` and generated as their full product, with only the combinations that
   stamp the same project as another pruned, each stamped once beside that other and compared with
   it byte for byte; `--benchmarks` has one case, on the stamp with every
-  other symbol set, which also runs the stamped benchmarks as a dry job, counts those that ran and fails when one of them did. The default stamp also runs its own `FloorTests` in the default layer. Each case stamps from a custom hive the template is installed into from
+  other symbol set, which also runs the stamped benchmarks as a dry job, counts those that ran and fails when one of them did. The default stamp also runs its own `FloorTests` in the default layer. Stamps also start as Production without
+  each setting a package requires, unset and then empty, and must exit with an error that names it before they listen;
+  the settings are listed in `Infrastructure/RequiredSettings.cs`. A package whose packed assembly reads configuration,
+  validates options at start or reads the environment fails a test until it is listed there, and a setting a listed
+  package starts to require at boot stops the stamp that is given only the listed ones. Each case stamps from a custom hive the template is installed into from
   `artifacts/`, checks the agent files with `scripts/check-agent-files.sh`, checks that every
   `BdeDev.*` version written in a stamped project file is the version of the pack and that no
   stamped file names `BdeDevVersion`, restores and builds with warnings as errors, then stamps the

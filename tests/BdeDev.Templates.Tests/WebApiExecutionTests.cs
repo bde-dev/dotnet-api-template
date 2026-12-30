@@ -191,6 +191,36 @@ public sealed partial class WebApiExecutionTests : IClassFixture<WebApiExecution
         await _fixture.AssertStampUntouchedAsync(project, cancellationToken);
     }
 
+    [Fact]
+    public async Task AStampOutsideDevelopmentStartsOnItsRequiredSettingsAloneAndStopsAtBootNamingAnyOneThatIsMissing()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var project = await CreateRestoredAndBuiltStamp("RequiredSettings", ["--database=postgres", "--auth=jwt", "--cache=valkey"], cancellationToken);
+
+        var complete = await _fixture.StartOutsideDevelopmentAsync(
+            project,
+            [.. RequiredSettings.WebApiWithoutMessaging.Select(setting => (setting.Variable, setting.Value))],
+            cancellationToken);
+
+        Assert.True(complete.Listening, $"The stamp needs a setting that {nameof(RequiredSettings)} does not hold.\n\n{complete.ExitOutput}");
+        await _fixture.AssertEachMissingSettingStopsTheBootAsync(project, RequiredSettings.WebApiWithoutMessaging, cancellationToken);
+    }
+
+    [Fact]
+    public async Task AMessagingStampOutsideDevelopmentReachesForItsDatabaseOnItsRequiredSettingsAndStopsAtBootNamingAMissingOne()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var project = await CreateRestoredAndBuiltStamp("RequiredMessagingSettings", ["--database=postgres", "--messaging=wolverine"], cancellationToken);
+
+        var complete = await _fixture.StartOutsideDevelopmentAsync(
+            project,
+            [.. RequiredSettings.Messaging.Select(setting => (setting.Variable, setting.Value))],
+            cancellationToken);
+
+        Assert.Contains($"Failed to connect to {RequiredSettings.UnreachableDatabase}", complete.ExitOutput, StringComparison.Ordinal);
+        await _fixture.AssertEachMissingSettingStopsTheBootAsync(project, RequiredSettings.Messaging, cancellationToken);
+    }
+
     [Theory]
     [Trait(FullLayer.Trait, FullLayer.Name)]
     [MemberData(nameof(GetSupportedProjectConfigurations))]
@@ -230,9 +260,12 @@ public sealed partial class WebApiExecutionTests : IClassFixture<WebApiExecution
     private static bool IsPruned(string[] args) =>
         TemplateTestUtilities.HasOption(args, "--messaging", "wolverine") && !TemplateTestUtilities.HasOption(args, "--database", "postgres");
 
-    private async Task<Project> CreateRestoredAndBuiltJwtStamp(string projectName, CancellationToken cancellationToken)
+    private Task<Project> CreateRestoredAndBuiltJwtStamp(string projectName, CancellationToken cancellationToken) =>
+        CreateRestoredAndBuiltStamp(projectName, ["--auth=jwt"], cancellationToken);
+
+    private async Task<Project> CreateRestoredAndBuiltStamp(string projectName, string[] args, CancellationToken cancellationToken)
     {
-        var project = await _fixture.CreateProjectAsync(projectName, ["--auth=jwt"], cancellationToken);
+        var project = await _fixture.CreateProjectAsync(projectName, args, cancellationToken);
         await _fixture.RestoreProjectAsync(project, cancellationToken);
         await _fixture.BuildProjectAsync(project, cancellationToken);
         return project;
