@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\packages\BdeDev.Api\BdeDev.Api.csproj" />
+    <ProjectReference Include="..\..\packages\BdeDev.Auth\BdeDev.Auth.csproj" />
+    <ProjectReference Include="..\..\packages\BdeDev.Testing.Jwt\BdeDev.Testing.Jwt.csproj" />
+    <ProjectReference Include="..\..\packages\BdeDev.Testing.Postgres\BdeDev.Testing.Postgres.csproj" />
+    <ProjectReference Include="..\..\packages\BdeDev.Testing.Valkey\BdeDev.Testing.Valkey.csproj" />
+    <ProjectReference Include="..\..\templates\WebApi\src\WebApiTemplate.Api\WebApiTemplate.Api.csproj" />
+  </ItemGroup>
+
+</Project>
