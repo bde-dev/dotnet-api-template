@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <Title>BdeDev API surface</Title>
-    <Description>The always-on surface of a BdeDev minimal API: OpenAPI with a Scalar reference page in Development, problem+json, liveness and readiness endpoints, and FluentValidation validators run by an endpoint filter.</Description>
+    <Description>The always-on surface of a BdeDev minimal API: OpenAPI with a Scalar reference page in Development, problem+json, liveness and readiness endpoints, an HTTP floor for the public internet (security headers, HSTS, a body cap, a request rate, trusted proxies), and FluentValidation validators run by an endpoint filter.</Description>
     <PackageTags>aspnetcore;minimal-api;openapi;scalar;fluentvalidation;healthchecks</PackageTags>
     <TargetFramework>net11.0</TargetFramework>
   </PropertyGroup>
