@@ -29,10 +29,11 @@ absent_from() {
 }
 
 [[ -f "$report" ]] || fail "Renovate wrote no report at $report"
-pins="$(dotnet msbuild "$reader" -nologo -t:Read -p:PinsFile="$props" -getItem:PinId)" || fail "could not read $props as XML"
+pins="$(dotnet msbuild "$reader" -nologo -t:Read -p:PinsFile="$props" -getItem:PinId -getProperty:StaleVersion)" || fail "could not read $props as XML"
 expected="$(jq -r '.Items.PinId[]?.Identity' <<<"$pins" | sort -u)" || fail "MSBuild returned no pins for $props"
 [[ -n "$expected" ]] || fail "$props pins no BdeDev.* package"
 count="$(wc -l <<<"$expected")"
+stale="$(jq -er '.Properties.StaleVersion | select(. != "")' <<<"$pins")" || fail "$reader names no stale version"
 
 own="$(jq -c '[.repositories[]?.packageFiles.nuget[]?.deps[]? | select(.depName | startswith("BdeDev."))]' "$report")" ||
   fail "$report is not a Renovate report"
@@ -106,7 +107,7 @@ if [[ "$pack" == *-* ]]; then
 else
   moved="$(jq -r --arg pack "$pack" --arg group "$group" '.[] | select(any((.updates // [])[]; .newVersion == $pack and .branchName == $group)) | .depName' <<<"$pinned")" ||
     fail "could not read the updates in $report"
-  first="$(jq -r --arg pack "$pack" '.[] | select(.currentVersion == $pack and ((.updates // []) | length) == 0) | .depName' <<<"$pinned")" ||
+  first="$(jq -r --arg pack "$pack" --arg stale "$stale" '.[] | select(.currentValue == $stale and .currentVersion == $pack and ((.updates // []) | length) == 0) | .depName' <<<"$pinned")" ||
     fail "could not read the versions Renovate resolves in $report"
   short="$(absent_from "$expected" "$moved"$'\n'"$first")"
   [[ -z "$short" ]] || fail "Renovate did not propose $pack on $group in $central for: $(paste -sd' ' - <<<"$short")"
