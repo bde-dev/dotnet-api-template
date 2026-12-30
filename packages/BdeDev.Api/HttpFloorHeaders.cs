@@ -15,6 +15,7 @@ internal static class HttpFloorHeaders
         + "publickey-credentials-get=(), screen-wake-lock=(), sync-xhr=(), usb=(), web-share=(), xr-spatial-tracking=()";
 
     private static readonly char[] _betweenDirectives = [';', ','];
+    private static readonly char[] _whitespace = [' ', '\t', '\n', '\f', '\r'];
 
     public static Task SetOnEveryResponse(HttpContext context, RequestDelegate next)
     {
@@ -43,5 +44,5 @@ internal static class HttpFloorHeaders
     private static bool SpeaksOfFraming(string? policy) =>
         policy is not null && policy
             .Split(_betweenDirectives, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Any(directive => string.Equals(directive.Split(' ', 2)[0], FrameAncestors, StringComparison.OrdinalIgnoreCase));
+            .Any(directive => string.Equals(directive.Split(_whitespace, 2)[0], FrameAncestors, StringComparison.OrdinalIgnoreCase));
 }
