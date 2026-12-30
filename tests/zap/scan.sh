@@ -79,8 +79,6 @@ case "$status" in
   1 | 2) fail "an alert not on tests/zap/rules.tsv fails the scan; the report names it" ;;
   *) fail "the scanner stopped with $status before it finished" ;;
 esac
-scanned="$(tail -n "+$((before + 1))" "$work/report/service.log" | grep -oE 'HTTP (GET|POST|PUT) /todos[^ ]* responded 2[0-9]{2}' | sort -u)" || fail "no request in the scan reached a handler"
-for answer in "HTTP GET /todos responded 200" "HTTP POST /todos responded 201" "HTTP GET /todos/$created responded 200" "HTTP PUT /todos/$created/complete responded 204"; do
-  grep -qxF "$answer" <<<"$scanned" || fail "no request in the scan got '$answer', so that operation was never attacked"
-done
+tail -n "+$((before + 1))" "$work/report/service.log" > "$work/scanned.log"
+"$here/coverage.sh" "$work/openapi/Scanned.Api.json" "$work/scanned.log" || exit 1
 echo "zap: every operation was scanned, and no alert is outside tests/zap/rules.tsv"

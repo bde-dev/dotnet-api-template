@@ -1,3 +1,2 @@
 40014	IGNORE	(A stored text comes back as text inside application/json, which a browser does not run and nosniff keeps it from guessing to be a page. Encoding it for a page is the work of whoever renders it)
 40026	IGNORE	(DOM cross-site scripting is looked for by opening each page in Firefox, and an API that answers only JSON has no page or script to open)
-90004	IGNORE	(Cross-Origin-Resource-Policy tells a browser which pages may embed a response. OWASP lists it among the browser-only headers, and an API answers JSON that no page embeds, so the floor leaves it out)
