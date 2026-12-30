@@ -49,6 +49,12 @@ internal class TestCommand
         return this;
     }
 
+    public TestCommand WithoutEnvironmentVariable(string name)
+    {
+        EnvironmentVariables[name] = null;
+        return this;
+    }
+
     public virtual async Task<TestCommandResult> ExecuteAsync(ITestOutputHelper outputHelper, CancellationToken cancellationToken)
     {
         var startInfo = CreateStartInfo();

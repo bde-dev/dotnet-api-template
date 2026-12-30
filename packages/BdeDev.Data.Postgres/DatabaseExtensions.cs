@@ -35,7 +35,7 @@ public static class DatabaseExtensions
                 options.ConnectionString = configuration.GetConnectionString(DatabaseOptions.ConnectionStringName) ?? "";
                 options.MigrateOnStartup = configuration.GetValue<bool>(DatabaseOptions.MigrateOnStartupKey);
             })
-            .ValidateDataAnnotations();
+            .Validate(options => !string.IsNullOrWhiteSpace(options.ConnectionString), DatabaseOptions.MissingConnectionString);
 
         builder.Services.AddDbContext<TContext>(
             (services, options) =>

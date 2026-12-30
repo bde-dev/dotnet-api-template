@@ -1542,6 +1542,21 @@ expect "an operation added to the document that the scan never reached fails it"
   zap_coverage "$(jq -c '.paths["/todos/{id}"].delete = {responses: {"204": {}}}' <<<"$zap_document")" "$zap_log"
 expect "so does one that only ever answered 404" 1 "attacked: GET /todos/{id} (200)" zap_coverage "$zap_document" "$(sed 's|/todos/7f responded 200|/todos/7f responded 404|' <<<"$zap_log")"
 expect "a longer path does not stand in for a shorter one" 1 "attacked: GET /todos/{id} (200)" zap_coverage "$zap_document" "$(sed 's|GET /todos/7f responded|GET /todos/7f/complete responded|' <<<"$zap_log")"
+zap_searchable="$(jq -c '.paths["/todos/search"].get = {responses: {"200": {}}}' <<<"$zap_document")"
+expect "a request a literal path answered covers that path beside the templated one" 0 "all 5 operations" \
+  zap_coverage "$zap_searchable" "$zap_log"$'\nHTTP GET /todos/search responded 200 in 1 ms'
+expect "and never the templated one, whose own requests got no success" 1 "attacked: GET /todos/{id} (200)" \
+  zap_coverage "$zap_searchable" "$(sed 's|/todos/7f responded|/todos/search responded|' <<<"$zap_log")"
+expect "not in another case either, since routing ignores case" 1 "attacked: GET /todos/{id} (200)" \
+  zap_coverage "$zap_searchable" "$(sed 's|/todos/7f responded|/todos/Search responded|' <<<"$zap_log")"$'\nHTTP GET /todos/search responded 200 in 1 ms'
+expect "nor percent-encoded, since routing decodes it" 1 "attacked: GET /todos/{id} (200)" \
+  zap_coverage "$zap_searchable" "$(sed 's|/todos/7f responded|/todos/%73earch responded|' <<<"$zap_log")"$'\nHTTP GET /todos/search responded 200 in 1 ms'
+expect "a literal path claims only the methods it has" 0 "all 6 operations" \
+  zap_coverage "$(jq -c '.paths["/todos/{id}"].delete = {responses: {"204": {}}}' <<<"$zap_searchable")" "$zap_log"$'\nHTTP GET /todos/search responded 200 in 1 ms\nHTTP DELETE /todos/search responded 204 in 1 ms'
+expect "of two templated paths the one literal further left claims the request" 1 "attacked: PUT /todos/{id}/complete (204)" \
+  zap_coverage "$(jq -c '.paths["/todos/search/{term}"].put = {responses: {"204": {}}}' <<<"$zap_document")" "$(sed 's|/todos/7f/complete|/todos/search/complete|' <<<"$zap_log")"
+expect "and a segment that is partly literal comes before one that is all parameter" 1 "attacked: GET /todos/{id} (200)" \
+  zap_coverage "$(jq -c '.paths["/todos/{id}.csv"].get = {responses: {"200": {}}}' <<<"$zap_document")" "$(sed 's|/todos/7f responded|/todos/7f.csv responded|' <<<"$zap_log")"
 expect "an operation that documents no success answer is refused" 1 "GET /todos documents no 2xx answer" zap_coverage '{"paths":{"/todos":{"get":{"responses":{"404":{}}}}}}' "$zap_log"
 expect "a document without an operation is refused" 1 "names no operation" zap_coverage '{"paths":{}}' "$zap_log"
 text_check "the ZAP scan holds its coverage to the document the stamp's build wrote" grep -qF '"$here/coverage.sh" "$work/openapi/Scanned.Api.json"' "$source_root/tests/zap/scan.sh"
@@ -1686,7 +1701,16 @@ report_check "with one new package, the established BdeDev.Api still needs its g
 renovate_report "$(central "[$(dep BdeDev.Api 0.1.1),$(dep BdeDev.Build 0.1.0)]")"
 report_check "the release canary still needs every pin, the new one included, at exactly 0.1.1" 1 "did not propose 0.1.1 on renovate/bdedev-opinions in Directory.Packages.props for: BdeDev.Build" 0.1.1
 renovate_report "$(central "[$(dep BdeDev.Api 0.1.1),$(dep BdeDev.Build "" "" 0.1.1)]")"
+feed_versions BdeDev.Build 0.1.1-rc.1 0.1.1
 report_check "the release canary passes a package whose only release is this one, since Renovate resolves its stale pin straight to it" 0 "all 2 BdeDev.* pins of Directory.Packages.props move to 0.1.1 on renovate/bdedev-opinions, 1 of them first released at it" 0.1.1
+feed_versions BdeDev.Build 0.1.0 0.1.1-rc.1 0.1.1
+report_check "not one the feed holds an earlier release of, which Renovate should have moved from" 1 "is not the one release on the feed of these pins, which Renovate resolved straight to it: BdeDev.Build" 0.1.1
+feed_versions BdeDev.Build 0.1.1-rc.1
+report_check "nor one whose release the feed does not list" 1 "is not the one release on the feed of these pins, which Renovate resolved straight to it: BdeDev.Build" 0.1.1
+echo "gh: Not Found (HTTP 404)" > "$(fixture_path "users/${repo_slug%%/*}/packages/nuget/BdeDev.Build/versions").fail"
+expect "nor one the feed answers 404 for, asked as often as a candidate's" 1 "still answered 404 for BdeDev.Build after 2 attempt(s)" \
+  env CANARY_ATTEMPTS=2 CANARY_WAIT=0 bash "$source_root/scripts/canary-renovate-report.sh" "$work/report.json" 0.1.1 "$work/stamp"
+rm -f "$(fixture_path "users/${repo_slug%%/*}/packages/nuget/BdeDev.Build/versions").fail"
 renovate_report "$(central "[$(dep BdeDev.Api 0.1.1),$(dep BdeDev.Build 0.1.0 "" 0.1.1)]")"
 report_check "but not one that Renovate would move anywhere else" 1 "did not propose 0.1.1 on renovate/bdedev-opinions in Directory.Packages.props for: BdeDev.Build" 0.1.1
 renovate_report "$(central "[$(dep BdeDev.Api 0.1.1),$(dep BdeDev.Build "" "" 0.1.1 | jq -c '.currentValue = "0.1.1"')]")"
@@ -1724,6 +1748,78 @@ expect "a find that exits 1 fails the check, since an unread folder could hide a
 expect "an image that cannot be inspected fails the check" 1 "could not inspect the image" env DOCKER_INSPECT=fail bash "$source_root/scripts/canary-image-agent-files.sh" probe:ci
 expect "a docker run that exits 125 fails the check" 1 "docker run exited 125" env DOCKER_RUN_STATUS=125 bash "$source_root/scripts/canary-image-agent-files.sh" probe:ci
 expect "an image whose find prints an agent file fails the check" 1 "carries agent files" env DOCKER_RUN_OUTPUT=/app/AGENTS.md bash "$source_root/scripts/canary-image-agent-files.sh" probe:ci
+
+echo "--- The canary reads each default stamp's three signals out of its own collector"
+telemetry="$work/telemetry"
+mkdir -p "$telemetry/bin" "$telemetry/stamp"
+cat > "$telemetry/bin/docker" <<'SH'
+#!/usr/bin/env bash
+printf '%s token=%s guild=%s project=%s\n' "$*" "${DISCORD_TOKEN:-}" "${DISCORD_GUILD_ID:-}" "${COMPOSE_PROJECT_NAME:-}" >> "$TELEMETRY_CALLS"
+case "$1 ${2:-}" in
+  "compose config") printf '%s' "$COMPOSE_CONFIG" ;;
+  "compose up") exit "${COMPOSE_UP_STATUS:-0}" ;;
+  "compose ps") echo app-container ;;
+  "compose logs") [[ "$*" != *collector* ]] || cat "$COLLECTOR_LOG" ;;
+  "compose stop" | "compose down") ;;
+  "inspect "*) echo 192.0.2.1 ;;
+  *) echo "docker stub: '$*' is not stubbed" >&2; exit 1 ;;
+esac
+SH
+cat > "$telemetry/bin/curl" <<'SH'
+#!/usr/bin/env bash
+exit "${CURL_STATUS:-0}"
+SH
+chmod +x "$telemetry/bin/docker" "$telemetry/bin/curl"
+export TELEMETRY_CALLS="$telemetry/calls.log" COLLECTOR_LOG="$telemetry/collector.log"
+export COMPOSE_CONFIG='{"services":{"collector":{"image":"otel"},"api":{"build":{"context":"."}}}}'
+collected() {
+  printf '2026-01-01T00:00:00.000Z\tinfo\t%s #0\nResource SchemaURL: \nResource attributes:\n     -> telemetry.sdk.language: Str(dotnet)\n     -> service.name: Str(%s)\nScope #0\nAttributes:\n     -> service.name: Str(%s)\n' "$1" "$2" "${3:-$2}"
+}
+telemetry_check() {
+  local name="$1" status="$2" text="$3"
+  shift 3
+  : > "$TELEMETRY_CALLS"
+  expect "$name" "$status" "$text" env PATH="$telemetry/bin:$PATH" TELEMETRY_ATTEMPTS=2 TELEMETRY_WAIT=0 DISCORD_TOKEN=a-callers-token "$@" \
+    bash "$source_root/scripts/canary-telemetry.sh" "$telemetry/stamp" Probe.Api
+}
+{ collected ResourceSpans Probe.Api; collected ResourceMetrics Probe.Api; collected ResourceLog Probe.Api; } > "$COLLECTOR_LOG"
+telemetry_check "a stamp whose three signals reached the collector passes" 0 "received logs metrics traces from api under service.name Probe.Api"
+same "the app is stopped before the collector is read, so what it buffers is sent first, and the stack is taken down last" \
+  "$(grep -oE '^compose (up|stop|logs|down)' "$TELEMETRY_CALLS" | sed 's/^compose //' | paste -sd' ' -)" "up stop logs down"
+same "every call gets the malformed token the bot never sends to Discord, whatever token the caller holds" \
+  "$(grep -c 'token=not-a-token guild=[0-9]' "$TELEMETRY_CALLS")" "$(count_lines "$(cat "$TELEMETRY_CALLS")")"
+projects_of_the_run() { sed -n 's/.* project=//p' "$TELEMETRY_CALLS" | sort -u; }
+first_run="$(projects_of_the_run)"
+same "one run works in one Compose project" "$(count_lines "$first_run")" 1
+same "and removes the images Compose built for it with the rest" "$(grep -c '^compose down .*--rmi local' "$TELEMETRY_CALLS" || true)" 1
+telemetry_check "a second run passes, with a caller's own project named in its environment" 0 "received logs metrics traces" COMPOSE_PROJECT_NAME=someone-elses
+second_run="$(projects_of_the_run)"
+text_check "each run's project is its own, never the caller's or another run's, so the cleanup reaches nothing it did not make" \
+  test "$(printf '%s\n' someone-elses canary-telemetry "$first_run" "$second_run" | sort -u | wc -l)" -eq 4
+telemetry_check "an app that never answers fails the check" 1 "api never answered /health/live" CURL_STATUS=7
+same "and its stack is still taken down" "$(grep -c '^compose down' "$TELEMETRY_CALLS")" 1
+telemetry_check "a compose file that does not start fails the check" 1 "docker compose up failed" COMPOSE_UP_STATUS=17
+telemetry_check "a compose file that builds no service fails the check" 1 "expected one service that compose.yaml builds, found: none" \
+  COMPOSE_CONFIG='{"services":{"collector":{"image":"otel"}}}'
+{ collected ResourceMetrics Probe.Api; collected ResourceLog Probe.Api; } > "$COLLECTOR_LOG"
+telemetry_check "a stamp whose traces never arrive fails the check" 1 "only: logs metrics; wanted logs metrics traces"
+{ collected ResourceSpans Probe.Api; collected ResourceLog Probe.Api; } > "$COLLECTOR_LOG"
+telemetry_check "a stamp whose metrics never arrive fails the check" 1 "only: logs traces; wanted logs metrics traces"
+{ collected ResourceSpans Probe.Api; collected ResourceMetrics Probe.Api; } > "$COLLECTOR_LOG"
+telemetry_check "a stamp whose logs never arrive fails the check" 1 "only: metrics traces; wanted logs metrics traces"
+{ collected ResourceSpans unknown_service Probe.Api; collected ResourceMetrics Probe.Api; collected ResourceLog Probe.Api; } > "$COLLECTOR_LOG"
+telemetry_check "a signal under another service.name does not count, even when a record's own attribute holds the right one" 1 "only: logs metrics; wanted logs metrics traces"
+stamp_job="$(job_block consumer.yml stamp)"
+for template in "$source_root"/templates/*/.template.config/template.json; do
+  short_name="$(jq -r '.shortName' "$template")"
+  same "text check: the canary stamps $short_name with its defaults" \
+    "$(grep -A1 -xF "          - template: $short_name" <<<"$stamp_job" | grep -cxF "            stamp: default" || true)" 1
+done
+same "text check: the canary reads the signals of every default stamp, after its image is built" \
+  "$(grep -oE 'docker build --secret|if: matrix.stamp == .default.$|canary-telemetry.sh probe .*' <<<"$stamp_job" | paste -sd'|' -)" \
+  "docker build --secret|if: matrix.stamp == 'default'|canary-telemetry.sh probe \${{ matrix.app }}"
+same "text check: the canary's stamp job fetches every script it runs" \
+  "$(comm -23 <(grep -oE 'repo/scripts/[A-Za-z0-9.-]+' <<<"$stamp_job" | sed 's|^repo/||' | sort -u) <(sed -nE 's|^ +(scripts/[A-Za-z0-9.-]+)$|\1|p' <<<"$stamp_job" | sort -u))" ""
 
 echo "--- Build packs once, checks in parallel and proves once, and its lanes match Renovate's"
 build_jobs="$(awk '/^jobs:$/ { inside = 1; next } inside && /^  [A-Za-z0-9_-]+:$/ { sub(/:$/, "", $1); print $1 }' "$workflow/build.yml" | paste -sd' ' -)"

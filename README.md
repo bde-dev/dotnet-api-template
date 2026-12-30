@@ -98,7 +98,11 @@ runs this same path against the exact version every Release publishes, release c
 included, against the latest release every Monday, and by hand, never on a push. It keeps only what needs the published feed: each template's default
 stamp and, where the template has symbols, the stamp with every one, each checked to pin the installed pack, run through its own CI,
 its Dockerfile held to its shape and built as an image, beside a Renovate job for each template that proves a
-stale pin is found. Every supported combination is proven earlier, from the pack each commit
+stale pin is found. Each default stamp also runs through its own `compose.yaml`, and
+`scripts/canary-telemetry.sh` fails unless its traces, metrics and logs reach that file's collector under
+the stamp's `service.name`. The bot runs there on a malformed token, which it never sends to Discord, so
+its signals are those of a bot that stays offline: the span is a health probe's, and no span of an
+interaction and no measurement of a connected gateway is shown. Every supported combination is proven earlier, from the pack each commit
 builds, by the template tests (see [Testing the template](#testing-the-template)).
 
 ## After stamping
@@ -413,7 +417,9 @@ changed, stamp the new version beside your project with the same name and symbol
   since a Production service serves none. The request rate is lifted for the scan, or every attack
   would meet a 429. It fails on any alert whose rule is not in `tests/zap/rules.tsv`, where each
   rule carries its reason, and, through `tests/zap/coverage.sh`, when an operation of that document
-  never answered the scan with one of its documented 2xx statuses. ZAP runs silent, with the rules of
+  never answered the scan with one of its documented 2xx statuses. An answer counts for the one
+  operation routing gives the request to, the one with the most literal path, and a request with a
+  percent-encoded path counts for none. ZAP runs silent, with the rules of
   the image `tests/zap/Dockerfile` pins and no download of newer ones. `zap.yml` runs it weekly.
 - `samples/Todo/` is the reference consumer: a stamped project grown into a real slice,
   restored from `artifacts/` at the version of the last pack. Its pins read `$(BdeDevVersion)`
@@ -462,7 +468,11 @@ else: run `scripts/pack.sh` first, then `dotnet test` in the project's folder.
   symbols (one stamp for a template with none), read from `template.json` and generated as their full product, with only the combinations that
   stamp the same project as another pruned, each stamped once beside that other and compared with
   it byte for byte; `--benchmarks` has one case, on the stamp with every
-  other symbol set, which also runs the stamped benchmarks as a dry job, counts those that ran and fails when one of them did. The default stamp also runs its own `FloorTests` in the default layer. Each case stamps from a custom hive the template is installed into from
+  other symbol set, which also runs the stamped benchmarks as a dry job, counts those that ran and fails when one of them did. The default stamp also runs its own `FloorTests` in the default layer. Stamps also start as Production without
+  each setting a package requires, unset and then empty, and must exit with an error that names it before they listen;
+  the settings are listed in `Infrastructure/RequiredSettings.cs`. A package whose packed assembly reads configuration,
+  validates options at start or reads the environment fails a test until it is listed there, and a setting a listed
+  package starts to require at boot stops the stamp that is given only the listed ones. Each case stamps from a custom hive the template is installed into from
   `artifacts/`, checks the agent files with `scripts/check-agent-files.sh`, checks that every
   `BdeDev.*` version written in a stamped project file is the version of the pack and that no
   stamped file names `BdeDevVersion`, restores and builds with warnings as errors, then stamps the
@@ -875,7 +885,7 @@ releases for the first time has no release to move to, since Renovate offers no 
 version, and Renovate resolves its pin to nothing. That passes only when the report shows the feed
 answered for the package and the feed's package API lists its versions, none of them a release.
 For a release every pin must move to exactly the installed version, or, for a package whose only
-release it is, already resolve to it.
+release it is on the feed's package API, already resolve to it.
 
 `auto-release.yml` judges each push to `main` (`scripts/auto-release.sh cut`): when every
 commit that touches what a consumer receives since the last release came from a pull request that

@@ -28,6 +28,40 @@ absent_from() {
   comm -23 "$work/wanted" "$work/found"
 }
 
+package_scope() {
+  local owner_type
+  owner_type="$(gh api "repos/${GITHUB_REPOSITORY:?canary-renovate-report: GITHUB_REPOSITORY names no repository}" --jq .owner.type)" ||
+    fail "could not read the owner of $GITHUB_REPOSITORY"
+  case "$owner_type" in
+    User) echo "users/${GITHUB_REPOSITORY%%/*}" ;;
+    Organization) echo "orgs/${GITHUB_REPOSITORY%%/*}" ;;
+    *) fail "the owner of $GITHUB_REPOSITORY is a '$owner_type', neither a user nor an organization" ;;
+  esac
+}
+
+versions_of() {
+  local id="$1" versions attempt
+  for ((attempt = 1; ; attempt++)); do
+    if versions="$(gh api --paginate "$scope/packages/nuget/$id/versions" --jq '.[].name' 2> "$work/versions.err")"; then
+      break
+    fi
+    cat "$work/versions.err" >&2
+    if ! grep -q 'HTTP 404' "$work/versions.err"; then
+      fail "could not read the versions of $id on the feed, so it is unknown which releases it has"
+    fi
+    ((attempt < lookup_attempts)) ||
+      fail "the feed's package API still answered 404 for $id after $lookup_attempts attempt(s), though $pack was just published"
+    echo "canary-renovate-report: the package API does not list $id yet; attempt $attempt of $lookup_attempts" >&2
+    sleep "$lookup_wait"
+  done
+  [[ -n "$versions" ]] || fail "the feed's package API lists no version of $id, though $pack was just published"
+  echo "$versions"
+}
+
+releases_in() {
+  grep -xE '[^-]+' <<<"$1" | sort -V || true
+}
+
 [[ -f "$report" ]] || fail "Renovate wrote no report at $report"
 pins="$(dotnet msbuild "$reader" -nologo -t:Read -p:PinsFile="$props" -getItem:PinId -getProperty:StaleVersion)" || fail "could not read $props as XML"
 expected="$(jq -r '.Items.PinId[]?.Identity' <<<"$pins" | sort -u)" || fail "MSBuild returned no pins for $props"
@@ -56,35 +90,15 @@ prereleases="$(jq -r '.[] | .depName as $name | (.updates // [])[] | select(.new
 [[ -z "$prereleases" ]] || fail "Renovate proposed a prerelease to a stamp pinned at a release: $prereleases"
 
 if [[ "$pack" == *-* ]]; then
-  owner_type="$(gh api "repos/${GITHUB_REPOSITORY:?canary-renovate-report: GITHUB_REPOSITORY names no repository}" --jq .owner.type)" ||
-    fail "could not read the owner of $GITHUB_REPOSITORY"
-  case "$owner_type" in
-    User) scope="users/${GITHUB_REPOSITORY%%/*}" ;;
-    Organization) scope="orgs/${GITHUB_REPOSITORY%%/*}" ;;
-    *) fail "the owner of $GITHUB_REPOSITORY is a '$owner_type', neither a user nor an organization" ;;
-  esac
+  scope="$(package_scope)" || exit 1
   behind=""
   unreleased=""
   newest_already=""
   released_unresolved=""
   while IFS= read -r id; do
     [[ -n "$id" ]] || continue
-    versions=""
-    for ((attempt = 1; ; attempt++)); do
-      if versions="$(gh api --paginate "$scope/packages/nuget/$id/versions" --jq '.[].name' 2> "$work/versions.err")"; then
-        break
-      fi
-      cat "$work/versions.err" >&2
-      if ! grep -q 'HTTP 404' "$work/versions.err"; then
-        fail "could not read the versions of $id on the feed, so it is unknown whether $id has a release to move to"
-      fi
-      ((attempt < lookup_attempts)) ||
-        fail "the feed's package API still answered 404 for $id after $lookup_attempts attempt(s), though the candidate was just published"
-      echo "canary-renovate-report: the package API does not list $id yet; attempt $attempt of $lookup_attempts" >&2
-      sleep "$lookup_wait"
-    done
-    [[ -n "$versions" ]] || fail "the feed's package API lists no version of $id, though the candidate was just published"
-    newest="$(grep -xE '[^-]+' <<<"$versions" | sort -V | tail -n 1 || true)"
+    versions="$(versions_of "$id")" || exit 1
+    newest="$(releases_in "$versions" | tail -n 1)"
     current="$(jq -r --arg id "$id" 'first(.[] | select(.depName == $id) | .currentVersion)' <<<"$pinned")" ||
       fail "could not read the version Renovate resolves $id to in $report"
     if [[ -z "$newest" ]]; then
@@ -111,6 +125,16 @@ else
     fail "could not read the versions Renovate resolves in $report"
   short="$(absent_from "$expected" "$moved"$'\n'"$first")"
   [[ -z "$short" ]] || fail "Renovate did not propose $pack on $group in $central for: $(paste -sd' ' - <<<"$short")"
+  if [[ -n "$first" ]]; then
+    scope="$(package_scope)" || exit 1
+    released_before=""
+    while IFS= read -r id; do
+      versions="$(versions_of "$id")" || exit 1
+      [[ "$(releases_in "$versions")" == "$pack" ]] || released_before+="$id"$'\n'
+    done <<<"$first"
+    [[ -z "$released_before" ]] ||
+      fail "$pack is not the one release on the feed of these pins, which Renovate resolved straight to it: $(sed '/^$/d' <<<"$released_before" | paste -sd' ' -)"
+  fi
   first_count="$(sed '/^$/d' <<<"$first" | wc -l)"
   echo "canary-renovate-report: all $count BdeDev.* pins of $central move to $pack on $group$( ((first_count == 0)) || echo ", $first_count of them first released at it")"
 fi
