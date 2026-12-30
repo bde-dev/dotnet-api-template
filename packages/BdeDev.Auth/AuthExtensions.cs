@@ -16,6 +16,7 @@ public static class AuthExtensions
     /// Adds the Bearer scheme with claims kept as the token carries them, refuses to start without an
     /// authority (or signing keys) and an audience, requires an authenticated caller on every endpoint
     /// that does not allow anonymous access, and declares the bearer scheme in every OpenAPI document.
+    /// A token without a <c>sub</c> claim names no caller and is refused as an invalid token.
     /// </summary>
     /// <param name="builder">The application builder.</param>
     public static WebApplicationBuilder AddAuth(this WebApplicationBuilder builder)
@@ -30,6 +31,7 @@ public static class AuthExtensions
             .Validate(
                 HasAudience,
                 $"{Section} needs a ValidAudience (or ValidAudiences).")
+            .PostConfigure(RefuseTokensWithoutASubject)
             .ValidateOnStart();
 
         builder.Services.AddAuthorizationBuilder()
@@ -37,6 +39,22 @@ public static class AuthExtensions
 
         builder.Services.ConfigureAll<OpenApiOptions>(options => options.AddBearerSecurityScheme());
         return builder;
+    }
+
+    private static void RefuseTokensWithoutASubject(JwtBearerOptions options)
+    {
+        options.Events ??= new JwtBearerEvents();
+        var next = options.Events.OnTokenValidated;
+        options.Events.OnTokenValidated = context =>
+        {
+            if (string.IsNullOrEmpty(context.Principal?.FindFirst("sub")?.Value))
+            {
+                context.Fail("The token carries no sub claim.");
+                return Task.CompletedTask;
+            }
+
+            return next(context);
+        };
     }
 
     private static bool HasSigningKey(JwtBearerOptions options) =>

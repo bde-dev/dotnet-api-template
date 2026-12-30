@@ -6,6 +6,8 @@ public sealed class TodoStore
 {
     private readonly ConcurrentDictionary<Guid, Todo> _todos = new();
 
+    public Guid Id { get; } = Guid.CreateVersion7();
+
     public Todo Add(string title)
     {
         var todo = new Todo(Guid.CreateVersion7(), title, IsComplete: false);

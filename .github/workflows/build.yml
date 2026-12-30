@@ -136,6 +136,10 @@ jobs:
         if: ${{ !cancelled() && steps.pack.outcome == 'success' }}
         run: scripts/check-pins.sh
 
+      - name: Every template condition is in a form the template engine and the in-place build both take
+        if: ${{ !cancelled() && steps.pack.outcome == 'success' }}
+        run: scripts/check-template-conditions.sh
+
       - name: The stamped-CI break check leaves the stamp it seeds as it found it
         if: ${{ !cancelled() && steps.pack.outcome == 'success' }}
         run: bash tests/scripts/check-stamped-ci-restores.sh

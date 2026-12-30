@@ -31,7 +31,7 @@ public sealed class CreateList : IEndpoint
         Request request, CurrentUser user, AppDbContext context, HttpContext http, CancellationToken cancellationToken)
     {
         var key = http.Request.Headers["Idempotency-Key"].FirstOrDefault();
-        var list = new TodoList(Guid.CreateVersion7(), user.Id, request.Title, DateTimeOffset.UtcNow);
+        var list = new TodoList(Guid.CreateVersion7(), user.Id, request.Title, NowAsTheDatabaseKeepsIt());
 
         if (key is null)
         {
@@ -40,12 +40,19 @@ public sealed class CreateList : IEndpoint
             return Created(list);
         }
 
+        if (key.Length > IdempotencyKey.MaxLength)
+        {
+            return TypedResults.Problem(
+                statusCode: StatusCodes.Status400BadRequest,
+                title: $"Idempotency-Key is longer than {IdempotencyKey.MaxLength} characters.");
+        }
+
         var hash = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(request)));
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         context.TodoLists.Add(list);
         await context.SaveChangesAsync(cancellationToken);
         var claimed = await context.Database.ExecuteSqlAsync(
-            $"INSERT INTO idempotency_keys (key, request_hash, list_id, created_at) VALUES ({key}, {hash}, {list.Id}, {DateTimeOffset.UtcNow}) ON CONFLICT (key) DO NOTHING",
+            $"INSERT INTO idempotency_keys (key, request_hash, list_id, created_at) VALUES ({key}, {hash}, {list.Id}, {list.CreatedAt}) ON CONFLICT (key) DO NOTHING",
             cancellationToken);
 
         if (claimed == 1)
@@ -56,14 +63,19 @@ public sealed class CreateList : IEndpoint
 
         await transaction.RollbackAsync(cancellationToken);
         var existing = await context.IdempotencyKeys.AsNoTracking().SingleAsync(k => k.Key == key, cancellationToken);
-        var callersOriginal = string.Equals(existing.RequestHash, hash, StringComparison.Ordinal)
-            ? await context.TodoLists.AsNoTracking().SingleOrDefaultAsync(l => l.Id == existing.ListId, cancellationToken)
-            : null;
-        return callersOriginal is null
-            ? TypedResults.Problem(
+        var callersReplay = string.Equals(existing.RequestHash, hash, StringComparison.Ordinal)
+            && await context.TodoLists.AnyAsync(l => l.Id == existing.ListId, cancellationToken);
+        return callersReplay
+            ? TypedResults.Ok(new Response(existing.ListId, request.Title, existing.CreatedAt))
+            : TypedResults.Problem(
                 statusCode: StatusCodes.Status409Conflict,
-                title: "Idempotency-Key was already used for a different request.")
-            : TypedResults.Ok(new Response(callersOriginal.Id, callersOriginal.Title, callersOriginal.CreatedAt));
+                title: "Idempotency-Key was already used for a different request.");
+    }
+
+    private static DateTimeOffset NowAsTheDatabaseKeepsIt()
+    {
+        var now = DateTimeOffset.UtcNow;
+        return now.AddTicks(-(now.Ticks % TimeSpan.TicksPerMicrosecond));
     }
 
     private static CreatedAtRoute<Response> Created(TodoList list) =>

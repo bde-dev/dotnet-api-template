@@ -27,6 +27,22 @@ public sealed class ProvisioningTests(ApiFixture fixture)
         Assert.Equal(1, afterSecond);
     }
 
+    [Theory]
+    [InlineData("nn", "n")]
+    [InlineData("\U0001F600n", "\U0001F600")]
+    public async Task ADisplayNameLongerThanItsColumnIsCutToFit(string ending, string kept)
+    {
+        var subject = $"long-{Guid.CreateVersion7()}";
+        var start = new string('n', 255);
+        using var client = fixture.As(subject, start + ending);
+
+        using var response = await client.GetAsync(new Uri("/lists", UriKind.Relative), TestContext.Current.CancellationToken);
+        var (_, displayName) = await ReadAsync(subject);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(start + kept, displayName);
+    }
+
     private async Task<long> CountAsync(string subject)
     {
         await using var connection = new NpgsqlConnection(fixture.ConnectionString);

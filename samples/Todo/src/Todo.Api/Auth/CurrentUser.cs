@@ -17,7 +17,7 @@ public sealed record CurrentUser(Guid Id, string Subject, string DisplayName)
 
         var subject = context.User.FindFirstValue("sub")
             ?? throw new InvalidOperationException("The bearer token carries no sub claim.");
-        var displayName = context.User.FindFirstValue("name") ?? subject;
+        var displayName = CutToItsColumn(context.User.FindFirstValue("name") ?? subject);
         var database = context.RequestServices.GetRequiredService<AppDbContext>();
 
         await UpsertUserRowAsync(database, subject, displayName, context.RequestAborted);
@@ -28,6 +28,9 @@ public sealed record CurrentUser(Guid Id, string Subject, string DisplayName)
         context.Items[ItemKey] = user;
         return user;
     }
+
+    private static string CutToItsColumn(string name) =>
+        string.Concat(name.EnumerateRunes().Take(User.DisplayNameMaxLength));
 
     private static Task<int> UpsertUserRowAsync(AppDbContext database, string subject, string displayName, CancellationToken cancellationToken) =>
         database.Database.ExecuteSqlAsync(

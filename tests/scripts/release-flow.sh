@@ -908,6 +908,31 @@ rm "$work/downloaded/BdeDev.Templates.0.1.1.nupkg"
 build_digests="$(bash "$source_root/scripts/packed-digests.sh" write "$work/downloaded")"
 take "a pack with no template pack has no version and is refused" 1 "holds no template pack"
 
+echo "--- the conditions a template's files carry"
+conditional="$work/conditional"
+mkdir -p "$conditional/.template.config"
+echo '{}' > "$conditional/.template.config/template.json"
+condition_check() {
+  printf 'kept\n%s\nkept\n#endif\n' "$4" > "$conditional/$5"
+  expect "$1" "$2" "$3" bash "$source_root/scripts/check-template-conditions.sh" "$conditional"
+  rm "$conditional/$5"
+}
+condition_check "a bare negation is refused, by file and line, with the form to write" 1 "Api.csproj:2: the template engine can misread '#if !postgres'; write '#if (!postgres)'" '  <!--#if !postgres -->' Api.csproj
+condition_check "so is a negation joined to a symbol" 1 "write '#if (valkey && !postgres)'" '<!--#if valkey && !postgres -->' Api.csproj
+condition_check "so is a bare join" 1 "write '#elseif (jwt || valkey)'" '<!--#elseif jwt || valkey -->' Api.csproj
+condition_check "so are two parenthesised halves joined with nothing around them" 1 "write '#if ((jwt) && (!postgres))'" '<!--#if (jwt) && (!postgres) -->' Api.csproj
+for condition in '!postgres' '(!postgres)' 'valkey && jwt' '(valkey || jwt)' 'cache == valkey'; do
+  condition_check "a C# file may not say '$condition', bare or in parentheses" 1 "Api.cs:2: '#if $condition' is more than one symbol" "#if $condition" Api.cs
+done
+condition_check "nor may its #elif, and it is told what to use" 1 "use #if … #else, or a computed symbol in template.json" '#elif !jwt' Api.cs
+condition_check "a bare negation in a JSON file is refused too" 1 "write '#if (!jwt)'" '  //#if !jwt' appsettings.json
+condition_check "a symbol alone needs no parentheses" 0 "OK, 1 condition(s)" '#if postgres' Api.cs
+condition_check "a negation in parentheses is read as written outside C#" 0 "OK, 1 condition(s)" '<!--#if (caching && !valkey) -->' Api.props
+expect "a folder that is no template is refused, not passed for having no condition" 1 "holds no .template.config/template.json" \
+  bash "$source_root/scripts/check-template-conditions.sh" "$work/bin"
+expect "every template of this repository passes" 0 "in $(find "$source_root/templates" -mindepth 1 -maxdepth 1 -type d | wc -l) template(s)" \
+  bash "$source_root/scripts/check-template-conditions.sh"
+
 echo "--- the combinations a template.json produces"
 combinations_of() {
   bash "$source_root/scripts/template-combinations.sh" "$1"
@@ -1679,8 +1704,8 @@ suites="$(sed '/^$/d' <<<"$suites")"
 text_check "build.yml's check jobs have at least ten steps that check, build or test" test "$(count_lines "$suites")" -ge 10
 same "text check: each of them reports whatever failed before it in its job, so its if: names !cancelled()" "$(grep -vF "if: \${{ !cancelled() && " <<<"$suites" || true)" ""
 same "text check: build.yml runs each suite in one job" \
-  "$(grep -oE 'check-dotnet-major.sh|check-pins.sh|check-stamped-ci-restores.sh|release-flow.sh|working-directory: [A-Za-z./]+' <<<"$(for check in $checks; do job_block build.yml "$check"; done)" | sed 's/^working-directory: //' | paste -sd' ' -)" \
-  "check-dotnet-major.sh check-pins.sh check-stamped-ci-restores.sh templates/WebApi templates/DiscordBot samples/Todo release-flow.sh tests/BdeDev.Observability.Tests tests/BdeDev.Discord.Tests tests/BdeDev.Build.Analyzers.Tests tests/BdeDev.Ownership.Tests tests/BdeDev.Api.Tests tests/BdeDev.Templates.Tests tests/BdeDev.Templates.Tests"
+  "$(grep -oE 'check-dotnet-major.sh|check-pins.sh|check-template-conditions.sh|check-stamped-ci-restores.sh|release-flow.sh|working-directory: [A-Za-z./]+' <<<"$(for check in $checks; do job_block build.yml "$check"; done)" | sed 's/^working-directory: //' | paste -sd' ' -)" \
+  "check-dotnet-major.sh check-pins.sh check-template-conditions.sh check-stamped-ci-restores.sh templates/WebApi templates/DiscordBot samples/Todo release-flow.sh tests/BdeDev.Observability.Tests tests/BdeDev.Discord.Tests tests/BdeDev.Build.Analyzers.Tests tests/BdeDev.Ownership.Tests tests/BdeDev.Api.Tests tests/BdeDev.Templates.Tests tests/BdeDev.Templates.Tests"
 same "text check: the job that tests the sample builds its image from the same pack, whatever failed before it" \
   "$(job_block build.yml applications | grep -B1 -F "run: docker build --build-context repository=. -f samples/Todo/src/Todo.Api/Dockerfile samples/Todo" | grep -cF "if: \${{ !cancelled() && steps.pack.outcome == 'success' }}" || true)" 1
 text_check "build.yml resolves the commit once, in the pack job, which hands it over" \

@@ -30,6 +30,35 @@ public sealed class IdempotencyTests(ApiFixture fixture) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task AReplayAnswersWhatTheFirstRequestAnswered()
+    {
+        using var client = fixture.CreateClient();
+        var key = Guid.CreateVersion7().ToString();
+
+        using var first = await Post(client, key, "Pay the bill");
+        var created = await first.Content.ReadFromJsonAsync<CreateTodo.Response>(TestContext.Current.CancellationToken);
+        using var completed = await client.PutAsync(new Uri($"/todos/{created!.Id}/complete", UriKind.Relative), content: null, TestContext.Current.CancellationToken);
+        using var second = await Post(client, key, "Pay the bill");
+        var replayed = await second.Content.ReadFromJsonAsync<CreateTodo.Response>(TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.NoContent, completed.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, second.StatusCode);
+        Assert.Equal(created, replayed);
+    }
+
+    [Theory]
+    [InlineData(128, HttpStatusCode.Created)]
+    [InlineData(129, HttpStatusCode.BadRequest)]
+    public async Task AKeyIsHeldToTheLengthOfItsColumn(int length, HttpStatusCode expected)
+    {
+        using var client = fixture.CreateClient();
+
+        using var response = await Post(client, new string('k', length), "Pay the bill");
+
+        Assert.Equal(expected, response.StatusCode);
+    }
+
+    [Fact]
     public async Task SameKeyDifferentBodyConflicts()
     {
         using var client = fixture.CreateClient();

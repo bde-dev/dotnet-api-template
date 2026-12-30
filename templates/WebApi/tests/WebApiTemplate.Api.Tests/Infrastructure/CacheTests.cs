@@ -1,8 +1,13 @@
+#if postgres
+using System.Data.Common;
+#endif
 using System.Net;
 #if postgres
-using Npgsql;
-#else
+using Microsoft.EntityFrameworkCore.Diagnostics;
+#endif
 using Microsoft.Extensions.DependencyInjection;
+#if postgres
+using Npgsql;
 #endif
 #if valkey
 using StackExchange.Redis;
@@ -32,6 +37,34 @@ public sealed class CacheTests(ApiFixture fixture)
         Assert.True(fresh!.IsComplete);
     }
 
+#if postgres
+    [Fact]
+    public async Task AFillThatAWriteOvertakesLeavesNothingStale()
+    {
+        var afterTheNextRead = new AfterTheNextRead("todos");
+        using var host = fixture.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
+            services.ConfigureDbContext<AppDbContext>(options => options.AddInterceptors(afterTheNextRead))));
+        using var client = host.CreateClient();
+        using var elsewhere = fixture.CreateClient();
+        var created = await CreateAsync(client, "Overtake me");
+        var todo = new Uri($"/todos/{created.Id}", UriKind.Relative);
+        HttpStatusCode? completed = null;
+        afterTheNextRead.Do(async () =>
+        {
+            using var response = await client.PutAsync(new Uri($"/todos/{created.Id}/complete", UriKind.Relative), content: null, TestContext.Current.CancellationToken);
+            completed = response.StatusCode;
+        });
+
+        _ = await client.GetFromJsonAsync<GetTodo.Response>(todo, TestContext.Current.CancellationToken);
+        var after = await client.GetFromJsonAsync<GetTodo.Response>(todo, TestContext.Current.CancellationToken);
+        var afterElsewhere = await elsewhere.GetFromJsonAsync<GetTodo.Response>(todo, TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.NoContent, completed);
+        Assert.True(after!.IsComplete);
+        Assert.True(afterElsewhere!.IsComplete);
+    }
+
+#endif
 #if valkey
     [Fact]
     public async Task EntriesLandInValkey()
@@ -42,8 +75,31 @@ public sealed class CacheTests(ApiFixture fixture)
 
         await using var valkey = await ConnectionMultiplexer.ConnectAsync(fixture.Valkey.ConnectionString);
 
-        Assert.True(await EventuallyContainsKeyAsync(valkey.GetDatabase(), GetTodo.CacheKey(created.Id)));
+        Assert.True(await EventuallyContainsKeyAsync(valkey.GetDatabase(), CacheKey(created.Id)));
     }
+
+#if postgres
+    private static string CacheKey(Guid id) => GetTodo.CacheKey(id);
+#else
+    [Fact]
+    public async Task AnotherProcessDoesNotServeATodoItsOwnStoreLacks()
+    {
+        using var other = fixture.WithWebHostBuilder(_ => { });
+        using var client = fixture.CreateClient();
+        using var elsewhere = other.CreateClient();
+        var created = await CreateAsync(client, "Mine alone");
+        var todo = new Uri($"/todos/{created.Id}", UriKind.Relative);
+        _ = await client.GetFromJsonAsync<GetTodo.Response>(todo, TestContext.Current.CancellationToken);
+        await using var valkey = await ConnectionMultiplexer.ConnectAsync(fixture.Valkey.ConnectionString);
+        Assert.True(await EventuallyContainsKeyAsync(valkey.GetDatabase(), CacheKey(created.Id)));
+
+        using var response = await elsewhere.GetAsync(todo, TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    private string CacheKey(Guid id) => GetTodo.CacheKey(fixture.Services.GetRequiredService<TodoStore>(), id);
+#endif
 
     private static async Task<bool> EventuallyContainsKeyAsync(IDatabase database, string key)
     {
@@ -81,4 +137,25 @@ public sealed class CacheTests(ApiFixture fixture)
         response.EnsureSuccessStatusCode();
         return (await response.Content.ReadFromJsonAsync<CreateTodo.Response>(TestContext.Current.CancellationToken))!;
     }
+#if postgres
+
+    private sealed class AfterTheNextRead(string table) : DbCommandInterceptor
+    {
+        private Func<Task>? _write;
+
+        public void Do(Func<Task> write) => _write = write;
+
+        public override async ValueTask<DbDataReader> ReaderExecutedAsync(
+            DbCommand command, CommandExecutedEventData eventData, DbDataReader result, CancellationToken cancellationToken = default)
+        {
+            if (command.CommandText.Contains($"FROM {table} ", StringComparison.Ordinal)
+                && Interlocked.Exchange(ref _write, value: null) is { } write)
+            {
+                await write();
+            }
+
+            return result;
+        }
+    }
+#endif
 }
