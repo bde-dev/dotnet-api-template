@@ -46,7 +46,7 @@ public sealed class RuleSetSettingsAnalyzer : DiagnosticAnalyzer
             reportedInFiles.TryAdd(finding.Property, value: true);
             var span = text.Lines[Math.Min(finding.LineIndex, text.Lines.Count - 1)].Span;
             var location = Location.Create(file.Path, span, text.Lines.GetLinePositionSpan(span));
-            context.ReportDiagnostic(Diagnostic.Create(finding.Descriptor, location, finding.Subject));
+            context.ReportDiagnostic(Diagnostic.Create(finding.Descriptor, location, finding.Subject, finding.Remedy));
         }
     }
 
@@ -62,7 +62,7 @@ public sealed class RuleSetSettingsAnalyzer : DiagnosticAnalyzer
         {
             if (!reportedInFiles.ContainsKey(finding.Property))
             {
-                context.ReportDiagnostic(Diagnostic.Create(finding.Descriptor, Location.None, finding.Subject));
+                context.ReportDiagnostic(Diagnostic.Create(finding.Descriptor, Location.None, finding.Subject, finding.Remedy));
             }
         }
     }

@@ -28,6 +28,8 @@
       <_BdeDevRestoredConfigs>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(ProjectAssetsFile)')), '(?&lt;="configFilePaths":\s*\[\s*")("\s*,\s*"|[^"])*'))</_BdeDevRestoredConfigs>
       <_BdeDevRestoredConfigs>$([System.Text.RegularExpressions.Regex]::Replace($(_BdeDevRestoredConfigs), '"\s*,\s*"', ';').Replace('\\', '\'))</_BdeDevRestoredConfigs>
       <_BdeDevRestoreAdvice>Restore again without it, then bump the package an advisory names, or pin the patched version of a transitive one.</_BdeDevRestoreAdvice>
+      <_BdeDevRestoreModeAdvice>$(_BdeDevRestoreAdvice)</_BdeDevRestoreModeAdvice>
+      <_BdeDevRestoreModeAdvice Condition="'$(_BdeDevRestoredAudit)' == 'true' and '$(_BdeDevRestoredLevel)' == 'low'">Add &lt;NuGetAuditMode&gt;all&lt;/NuGetAuditMode&gt; to the project or Directory.Build.props, or take away what sets it for the restore alone, and restore again.</_BdeDevRestoreModeAdvice>
     </PropertyGroup>
 
     <ItemGroup Condition="'$(_BdeDevRestoredFromNuGetOrg)' != 'true'">
@@ -46,7 +48,7 @@
 
     <Error Code="BDE0023"
            Condition="'$(_BdeDevRestoredAudit)' != 'true' or '$(_BdeDevRestoredLevel)' != 'low' or '$(_BdeDevRestoredMode)' != 'all'"
-           Text="The restore of $(MSBuildProjectName) ran with NuGetAudit '$(_BdeDevRestoredAudit)', NuGetAuditLevel '$(_BdeDevRestoredLevel)' and NuGetAuditMode '$(_BdeDevRestoredMode)', where the package advisory audit stays at true, low and all: something turned it down for the restore alone. $(_BdeDevRestoreAdvice)" />
+           Text="The restore of $(MSBuildProjectName) ran with NuGetAudit '$(_BdeDevRestoredAudit)', NuGetAuditLevel '$(_BdeDevRestoredLevel)' and NuGetAuditMode '$(_BdeDevRestoredMode)', where the package advisory audit stays at true, low and all. $(_BdeDevRestoreModeAdvice)" />
     <Error Code="BDE0023"
            Condition="'$(_BdeDevRestoredSuppression)' != ''"
            Text="The restore of $(MSBuildProjectName) suppressed the advisory $(_BdeDevRestoredSuppression), which turns the package advisory audit down. $(_BdeDevRestoreAdvice)" />

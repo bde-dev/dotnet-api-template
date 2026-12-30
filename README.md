@@ -197,7 +197,9 @@ entirely by a function or a property is not followed.
   or by a file no rule reads, is refused too. The stamped `nuget.config` names nuget.org under
   `auditSources`, so the audit survives a move of the package sources to a mirror. A restore that used
   neither nuget.org nor an audit source is refused, and so is an audit source that carries no advisory
-  data (`NU1905`).
+  data (`NU1905`). A project that targets a framework below .NET 10 sets
+  `<NuGetAuditMode>all</NuGetAuditMode>` itself, because the SDK audits only direct packages there
+  and restore reads nothing this package could set.
 - A FluentMigrator migration's type carries its file's name, timestamp included
   (`M202610172100CreateTodos`), so the file-name rule holds everywhere.
 
