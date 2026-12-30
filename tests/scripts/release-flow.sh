@@ -1542,6 +1542,21 @@ expect "an operation added to the document that the scan never reached fails it"
   zap_coverage "$(jq -c '.paths["/todos/{id}"].delete = {responses: {"204": {}}}' <<<"$zap_document")" "$zap_log"
 expect "so does one that only ever answered 404" 1 "attacked: GET /todos/{id} (200)" zap_coverage "$zap_document" "$(sed 's|/todos/7f responded 200|/todos/7f responded 404|' <<<"$zap_log")"
 expect "a longer path does not stand in for a shorter one" 1 "attacked: GET /todos/{id} (200)" zap_coverage "$zap_document" "$(sed 's|GET /todos/7f responded|GET /todos/7f/complete responded|' <<<"$zap_log")"
+zap_searchable="$(jq -c '.paths["/todos/search"].get = {responses: {"200": {}}}' <<<"$zap_document")"
+expect "a request a literal path answered covers that path beside the templated one" 0 "all 5 operations" \
+  zap_coverage "$zap_searchable" "$zap_log"$'\nHTTP GET /todos/search responded 200 in 1 ms'
+expect "and never the templated one, whose own requests got no success" 1 "attacked: GET /todos/{id} (200)" \
+  zap_coverage "$zap_searchable" "$(sed 's|/todos/7f responded|/todos/search responded|' <<<"$zap_log")"
+expect "not in another case either, since routing ignores case" 1 "attacked: GET /todos/{id} (200)" \
+  zap_coverage "$zap_searchable" "$(sed 's|/todos/7f responded|/todos/Search responded|' <<<"$zap_log")"$'\nHTTP GET /todos/search responded 200 in 1 ms'
+expect "nor percent-encoded, since routing decodes it" 1 "attacked: GET /todos/{id} (200)" \
+  zap_coverage "$zap_searchable" "$(sed 's|/todos/7f responded|/todos/%73earch responded|' <<<"$zap_log")"$'\nHTTP GET /todos/search responded 200 in 1 ms'
+expect "a literal path claims only the methods it has" 0 "all 6 operations" \
+  zap_coverage "$(jq -c '.paths["/todos/{id}"].delete = {responses: {"204": {}}}' <<<"$zap_searchable")" "$zap_log"$'\nHTTP GET /todos/search responded 200 in 1 ms\nHTTP DELETE /todos/search responded 204 in 1 ms'
+expect "of two templated paths the one literal further left claims the request" 1 "attacked: PUT /todos/{id}/complete (204)" \
+  zap_coverage "$(jq -c '.paths["/todos/search/{term}"].put = {responses: {"204": {}}}' <<<"$zap_document")" "$(sed 's|/todos/7f/complete|/todos/search/complete|' <<<"$zap_log")"
+expect "and a segment that is partly literal comes before one that is all parameter" 1 "attacked: GET /todos/{id} (200)" \
+  zap_coverage "$(jq -c '.paths["/todos/{id}.csv"].get = {responses: {"200": {}}}' <<<"$zap_document")" "$(sed 's|/todos/7f responded|/todos/7f.csv responded|' <<<"$zap_log")"
 expect "an operation that documents no success answer is refused" 1 "GET /todos documents no 2xx answer" zap_coverage '{"paths":{"/todos":{"get":{"responses":{"404":{}}}}}}' "$zap_log"
 expect "a document without an operation is refused" 1 "names no operation" zap_coverage '{"paths":{}}' "$zap_log"
 text_check "the ZAP scan holds its coverage to the document the stamp's build wrote" grep -qF '"$here/coverage.sh" "$work/openapi/Scanned.Api.json"' "$source_root/tests/zap/scan.sh"

@@ -417,7 +417,9 @@ changed, stamp the new version beside your project with the same name and symbol
   since a Production service serves none. The request rate is lifted for the scan, or every attack
   would meet a 429. It fails on any alert whose rule is not in `tests/zap/rules.tsv`, where each
   rule carries its reason, and, through `tests/zap/coverage.sh`, when an operation of that document
-  never answered the scan with one of its documented 2xx statuses. ZAP runs silent, with the rules of
+  never answered the scan with one of its documented 2xx statuses. An answer counts for the one
+  operation routing gives the request to, the one with the most literal path, and a request with a
+  percent-encoded path counts for none. ZAP runs silent, with the rules of
   the image `tests/zap/Dockerfile` pins and no download of newer ones. `zap.yml` runs it weekly.
 - `samples/Todo/` is the reference consumer: a stamped project grown into a real slice,
   restored from `artifacts/` at the version of the last pack. Its pins read `$(BdeDevVersion)`
