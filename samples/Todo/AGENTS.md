@@ -18,7 +18,7 @@ dotnet run --project src/Todo.Api
 
 These need the .NET 11 SDK and Docker with Compose; the tests start their own containers, so Docker must be running for them too. Compose publishes every port on `127.0.0.1` only.
 
-The API runs on the host because its image does not build here: Docker sees this folder alone, and the `BdeDev.*` packages and the version file are outside it. So `docker compose up` with no service named fails.
+The image takes the `BdeDev.*` packages and the version file from the repository, which `compose.yaml` passes as a second build context, so `docker compose up` starts the API too once the packages are packed. The commands above run the API on the host instead.
 
 `compose.yaml` refuses to start anything until `AUTH_AUTHORITY` (the URL of an OpenID Connect issuer) and `AUTH_AUDIENCE` (the audience it puts in tokens for this API) are set, and the run on the host reads the same two from `Authentication__Schemes__Bearer__Authority` and `Authentication__Schemes__Bearer__ValidAudience`. The API starts without reaching the issuer and fetches its keys on the first request that carries a token.
 
@@ -41,9 +41,24 @@ Restoring `BdeDev.*` packages reads them from the repository's `../../artifacts/
 
 ## Error contract
 
-An error answers RFC 9457 problem+json to a client that accepts JSON. `AddApi` (which registers problem details), `UseExceptionHandler` and `UseStatusCodePages` in `src/Todo.Api/Program.cs` turn bare status results and unhandled exceptions into problem bodies; the validation filter returns 400 with one `errors` entry per field. Handlers return `TypedResults.NotFound()` or `TypedResults.Problem(statusCode: ...)` and never build an error body by hand. A domain exception that needs a status other than 500 maps in one `IExceptionHandler` registered with `AddExceptionHandler` after `AddApi`. Enforced: the problem+json assertions in `ListsTests`.
+An error answers RFC 9457 problem+json to a client that accepts JSON. `AddApi` (which registers problem details) and `UseHttpFloor` in `src/Todo.Api/Program.cs` turn bare status results and unhandled exceptions into problem bodies; the validation filter returns 400 with one `errors` entry per field. Handlers return `TypedResults.NotFound()` or `TypedResults.Problem(statusCode: ...)` and never build an error body by hand. A domain exception that needs a status other than 500 maps in one `IExceptionHandler` registered with `AddExceptionHandler` after `AddApi`. Enforced: the problem+json assertions in `ListsTests`.
 
 The health probes are outside this contract: they answer in plain text, the 503 of a failing readiness check included. Three other kinds of error carry no problem body, so a client reads the status first: one answered to a request whose `Accept` header admits no JSON, one the server refuses before the middleware runs (malformed HTTP, headers over the limit), and one raised after the response has started.
+
+## The HTTP floor
+
+`UseHttpFloor` in `src/Todo.Api/Program.cs` comes from `BdeDev.Api` and is the first middleware, so every request meets it before this service's own code: security headers on every answer, HSTS outside Development, a cap on the request body (413; a body with no declared length is refused as the handler reads past the cap, so a handler that never reads its body still runs), and a request rate for each caller (429 with `Retry-After`), who is the token's subject on an authenticated request and the client's address on any other. The health probes have no rate, and `/health/ready` shares one run of its checks between all callers for a second. The floor authenticates and authorizes when this service registers them, so `src/Todo.Api/Program.cs` calls none of `UseAuthentication`, `UseAuthorization` and `UseRateLimiter`; `UsePathBase`, `UseRouting` and `UseCors`, when a service needs them, go before `UseHttpFloor`, and the service refuses to start when `UseRouting` comes after it. This service sets no header, limit or policy itself. Enforced: `FloorTests`.
+
+Each limit has a default in the package and is changed by an environment variable, never by code. A value that cannot be used stops the service at start, naming the setting.
+
+| Variable | Sets |
+|---|---|
+| `HttpFloor__MaxRequestBodyBytes` | the largest request body, in bytes |
+| `HttpFloor__RequestsPerMinutePerSubject` | requests a minute for each token subject |
+| `HttpFloor__RequestsPerMinutePerAddress` | requests a minute for each client address, an IPv6 client counted by its /64 |
+| `HttpFloor__TrustedProxies` | the proxies whose `X-Forwarded-For` and `X-Forwarded-Proto` are believed: the IP address of each proxy itself, separated by commas |
+
+Behind a proxy or an ingress, set `HttpFloor__TrustedProxies`. Without it every visitor arrives from the proxy's address and shares one allowance, and a request the proxy received over HTTPS looks like plain HTTP; the service logs one warning naming the address when it ignores a forwarded header. A stranger can send that header too, so check that the address is the proxy's before naming it. Name the proxy, not the network it shares with other machines: a network is accepted, and any machine inside it can then choose the address it is counted by. Each running instance keeps its own count, so the rate a caller sees grows with the number of instances. The test fixtures lift the rate, because a suite is one caller.
 
 ## Adding a dependency
 
