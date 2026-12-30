@@ -1667,6 +1667,10 @@ renovate_report "$(central "[$(dep BdeDev.Api ""),$(dep BdeDev.Build "")]")"
 report_check "with one new package, the established BdeDev.Api still needs its grouped update" 1 "which have a newer release on the feed: BdeDev.Api" 0.1.1-rc.1
 renovate_report "$(central "[$(dep BdeDev.Api 0.1.1),$(dep BdeDev.Build 0.1.0)]")"
 report_check "the release canary still needs every pin, the new one included, at exactly 0.1.1" 1 "did not propose 0.1.1 on renovate/bdedev-opinions in Directory.Packages.props for: BdeDev.Build" 0.1.1
+renovate_report "$(central "[$(dep BdeDev.Api 0.1.1),$(dep BdeDev.Build "" "" 0.1.1)]")"
+report_check "the release canary passes a package whose only release is this one, since Renovate resolves its stale pin straight to it" 0 "all 2 BdeDev.* pins of Directory.Packages.props move to 0.1.1 on renovate/bdedev-opinions, 1 of them first released at it" 0.1.1
+renovate_report "$(central "[$(dep BdeDev.Api 0.1.1),$(dep BdeDev.Build 0.1.0 "" 0.1.1)]")"
+report_check "but not one that Renovate would move anywhere else" 1 "did not propose 0.1.1 on renovate/bdedev-opinions in Directory.Packages.props for: BdeDev.Build" 0.1.1
 feed_versions BdeDev.Api 0.1.0 0.1.1-rc.1
 feed_versions BdeDev.Build 0.1.0 0.1.1-rc.1
 renovate_report "$(central "[$(dep BdeDev.Api "" "" 0.1.0),$(dep BdeDev.Build "" "" 0.1.0)]")"

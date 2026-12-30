@@ -869,7 +869,8 @@ has a release on the feed must also move on the grouped branch; a package the ca
 releases for the first time has no release to move to, since Renovate offers no unstable
 version, and Renovate resolves its pin to nothing. That passes only when the report shows the feed
 answered for the package and the feed's package API lists its versions, none of them a release.
-For a release every pin must move to exactly the installed version.
+For a release every pin must move to exactly the installed version, or, for a package whose only
+release it is, already resolve to it.
 
 `auto-release.yml` judges each push to `main` (`scripts/auto-release.sh cut`): when every
 commit that touches what a consumer receives since the last release came from a pull request that

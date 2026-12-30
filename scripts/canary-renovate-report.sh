@@ -106,7 +106,10 @@ if [[ "$pack" == *-* ]]; then
 else
   moved="$(jq -r --arg pack "$pack" --arg group "$group" '.[] | select(any((.updates // [])[]; .newVersion == $pack and .branchName == $group)) | .depName' <<<"$pinned")" ||
     fail "could not read the updates in $report"
-  short="$(absent_from "$expected" "$moved")"
+  first="$(jq -r --arg pack "$pack" '.[] | select(.currentVersion == $pack and ((.updates // []) | length) == 0) | .depName' <<<"$pinned")" ||
+    fail "could not read the versions Renovate resolves in $report"
+  short="$(absent_from "$expected" "$moved"$'\n'"$first")"
   [[ -z "$short" ]] || fail "Renovate did not propose $pack on $group in $central for: $(paste -sd' ' - <<<"$short")"
-  echo "canary-renovate-report: all $count BdeDev.* pins of $central move to $pack on $group"
+  first_count="$(sed '/^$/d' <<<"$first" | wc -l)"
+  echo "canary-renovate-report: all $count BdeDev.* pins of $central move to $pack on $group$( ((first_count == 0)) || echo ", $first_count of them first released at it")"
 fi
