@@ -867,7 +867,9 @@ stamp's `Directory.Packages.props`, read as XML, was looked up cleanly in that f
 of the report, and none was offered a prerelease. On a candidate, each pin whose package already
 has a release on the feed must also move on the grouped branch; a package the candidate
 releases for the first time has no release to move to, since Renovate offers no unstable
-version. For a release every pin must move to exactly the installed version.
+version, and Renovate resolves its pin to nothing. That passes only when the report shows the feed
+answered for the package and the feed's package API lists its versions, none of them a release.
+For a release every pin must move to exactly the installed version.
 
 `auto-release.yml` judges each push to `main` (`scripts/auto-release.sh cut`): when every
 commit that touches what a consumer receives since the last release came from a pull request that

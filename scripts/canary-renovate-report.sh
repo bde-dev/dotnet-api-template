@@ -41,7 +41,13 @@ pinned="$(jq -c --arg file "$central" '[.repositories[]?.packageFiles.nuget[]? |
 
 looked_up="$(jq -r '.[] | select(.skipReason == null and ((.warnings // []) | length) == 0 and .currentVersion != null) | .depName' <<<"$pinned")" ||
   fail "could not read the lookups in $report"
-missing="$(absent_from "$expected" "$looked_up")"
+unresolved="$(absent_from "$expected" "$looked_up")"
+reached=""
+if [[ "$pack" == *-* ]]; then
+  reached="$(jq -r '.[] | . as $dep | select(.skipReason == "invalid-value" and ((.warnings // []) | length) == 0 and .currentVersion == null and .registryUrl != null and (.registryUrl | IN(($dep.registryUrls // [])[]))) | .depName' <<<"$pinned")" ||
+    fail "could not read the lookups in $report"
+fi
+missing="$(absent_from "$unresolved" "$reached")"
 [[ -z "$missing" ]] || fail "Renovate made no clean lookup in $central for these pins it holds: $(paste -sd' ' - <<<"$missing")"
 
 prereleases="$(jq -r '.[] | .depName as $name | (.updates // [])[] | select(.newVersion | contains("-")) | "\($name) -> \(.newVersion)"' <<<"$own")" ||
@@ -59,6 +65,7 @@ if [[ "$pack" == *-* ]]; then
   behind=""
   unreleased=""
   newest_already=""
+  released_unresolved=""
   while IFS= read -r id; do
     [[ -n "$id" ]] || continue
     versions=""
@@ -75,17 +82,22 @@ if [[ "$pack" == *-* ]]; then
       echo "canary-renovate-report: the package API does not list $id yet; attempt $attempt of $lookup_attempts" >&2
       sleep "$lookup_wait"
     done
+    [[ -n "$versions" ]] || fail "the feed's package API lists no version of $id, though the candidate was just published"
     newest="$(grep -xE '[^-]+' <<<"$versions" | sort -V | tail -n 1 || true)"
     current="$(jq -r --arg id "$id" 'first(.[] | select(.depName == $id) | .currentVersion)' <<<"$pinned")" ||
       fail "could not read the version Renovate resolves $id to in $report"
     if [[ -z "$newest" ]]; then
       unreleased+="$id"$'\n'
+    elif grep -qxF -- "$id" <<<"$unresolved"; then
+      released_unresolved+="$id"$'\n'
     elif [[ "$newest" == "$current" ]]; then
       newest_already+="$id"$'\n'
     else
       behind+="$id"$'\n'
     fi
   done <<<"$expected"
+  [[ -z "$released_unresolved" ]] ||
+    fail "Renovate made no clean lookup in $central for these pins it holds, which have a release on the feed: $(sed '/^$/d' <<<"$released_unresolved" | paste -sd' ' -)"
   grouped="$(jq -r --arg group "$group" '.[] | select(any((.updates // [])[]; .branchName == $group)) | .depName' <<<"$pinned")" ||
     fail "could not read the updates in $report"
   short="$(absent_from "$behind" "$grouped")"
