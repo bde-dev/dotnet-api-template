@@ -107,6 +107,20 @@ internal sealed partial class BuildFixture : IDisposable
         }
     }
 
+    public static string StampedNuGetConfigOn(string packageSource)
+    {
+        var config = XDocument.Load(Path.Combine(RepositoryRoot(), "templates", "WebApi", "nuget.stamp.config"));
+        config.Descendants("packageSourceMapping").Remove();
+        config.Descendants("packageSourceCredentials").Remove();
+        config.Descendants("packageSources").Single().ReplaceNodes(
+            new XElement("clear"),
+            new XElement("add", new XAttribute("key", "mirror"), new XAttribute("value", packageSource)));
+        return config.ToString();
+    }
+
+    public static string NuGetConfig(string packageSources, string auditSources = "") =>
+        $"<configuration><packageSources><clear />{packageSources}</packageSources>{auditSources}</configuration>";
+
     public static string PinnedReference(string packageId)
     {
         var pins = XDocument.Load(Path.Combine(RepositoryRoot(), "Directory.Packages.props"));

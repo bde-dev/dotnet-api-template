@@ -19,49 +19,50 @@ public sealed class RuleSetSettingsAnalyzer : DiagnosticAnalyzer
         {
             var global = start.Options.AnalyzerConfigOptionsProvider.GlobalOptions;
             var latest = global.TryGetValue(RuleSetSettings.LatestAnalysisLevelKey, out var value) ? value : null;
+            string Evaluated(string name) => global.TryGetValue("build_property." + name, out var setting) ? setting : "";
+            var files = new ServiceFiles(start.Options, start.CancellationToken);
             var reportedInFiles = new ConcurrentDictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
 
-            start.RegisterAdditionalFileAction(file => AnalyzeProjectFile(file, latest, reportedInFiles));
-            start.RegisterCompilationEndAction(end => AnalyzeEvaluated(end, latest, reportedInFiles));
+            start.RegisterAdditionalFileAction(file => AnalyzeProjectFile(file, files, Evaluated, latest, reportedInFiles));
+            start.RegisterCompilationEndAction(end => AnalyzeEvaluated(end, Evaluated, latest, reportedInFiles));
         });
     }
 
     private static void AnalyzeProjectFile(
-        AdditionalFileAnalysisContext context, string? latest, ConcurrentDictionary<string, bool> reportedInFiles)
+        AdditionalFileAnalysisContext context,
+        ServiceFiles files,
+        Func<string, string> evaluated,
+        string? latest,
+        ConcurrentDictionary<string, bool> reportedInFiles)
     {
         var file = context.AdditionalFile;
-        if (!context.Options.AnalyzerConfigOptionsProvider.GetOptions(file).TryGetValue(HouseScope.HouseInputKey, out var input)
-            || !string.Equals(input.Trim(), ConfigSuppressionAnalyzer.MSBuildInput, StringComparison.Ordinal)
-            || file.GetText(context.CancellationToken) is not { } text)
+        if (!files.IsReadAsMSBuild(file, context.Options) || file.GetText(context.CancellationToken) is not { } text)
         {
             return;
         }
 
-        foreach (var finding in RuleSetSettings.FindInProjectFile(text.ToString(), latest))
+        foreach (var finding in RuleSetSettings.FindInProjectFile(text.ToString(), evaluated, latest))
         {
             reportedInFiles.TryAdd(finding.Property, value: true);
             var span = text.Lines[Math.Min(finding.LineIndex, text.Lines.Count - 1)].Span;
             var location = Location.Create(file.Path, span, text.Lines.GetLinePositionSpan(span));
-            context.ReportDiagnostic(Diagnostic.Create(finding.Descriptor, location, finding.Subject));
+            context.ReportDiagnostic(Diagnostic.Create(finding.Descriptor, location, finding.Subject, finding.Remedy));
         }
     }
 
     private static void AnalyzeEvaluated(
-        CompilationAnalysisContext context, string? latest, ConcurrentDictionary<string, bool> reportedInFiles)
+        CompilationAnalysisContext context, Func<string, string> evaluated, string? latest, ConcurrentDictionary<string, bool> reportedInFiles)
     {
         if (!HouseScope.IsHouseBuild(context.Options))
         {
             return;
         }
 
-        var global = context.Options.AnalyzerConfigOptionsProvider.GlobalOptions;
-        string Property(string name) => global.TryGetValue("build_property." + name, out var value) ? value : "";
-
-        foreach (var finding in RuleSetSettings.FindEvaluated(Property, latest))
+        foreach (var finding in RuleSetSettings.FindEvaluated(evaluated, latest))
         {
             if (!reportedInFiles.ContainsKey(finding.Property))
             {
-                context.ReportDiagnostic(Diagnostic.Create(finding.Descriptor, Location.None, finding.Subject));
+                context.ReportDiagnostic(Diagnostic.Create(finding.Descriptor, Location.None, finding.Subject, finding.Remedy));
             }
         }
     }

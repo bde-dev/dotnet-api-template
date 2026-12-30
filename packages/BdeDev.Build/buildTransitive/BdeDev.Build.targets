@@ -14,6 +14,52 @@
     <_BdeDevPackageRoot>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)..'))</_BdeDevPackageRoot>
   </PropertyGroup>
 
+  <Target Name="BdeDevRequireAuditedRestore" AfterTargets="CoreCompile" Condition="'$(DesignTimeBuild)' != 'true' and Exists('$(ProjectAssetsFile)')">
+    <PropertyGroup>
+      <_BdeDevRestoreAudit>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(ProjectAssetsFile)')), '"restoreAuditProperties":\s*\{[^{}]*(\{[^{}]*\}[^{}]*)?\}'))</_BdeDevRestoreAudit>
+      <_BdeDevRestoreNoWarn>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(ProjectAssetsFile)')), '(?i)"noWarn":\s*\[[^\]]*"NU190[1-5]"'))</_BdeDevRestoreNoWarn>
+      <_BdeDevRestoredAudit>$([System.Text.RegularExpressions.Regex]::Match($(_BdeDevRestoreAudit), '(?&lt;="enableAudit":\s*")[^"]*'))</_BdeDevRestoredAudit>
+      <_BdeDevRestoredLevel>$([System.Text.RegularExpressions.Regex]::Match($(_BdeDevRestoreAudit), '(?&lt;="auditLevel":\s*")[^"]*'))</_BdeDevRestoredLevel>
+      <_BdeDevRestoredMode>$([System.Text.RegularExpressions.Regex]::Match($(_BdeDevRestoreAudit), '(?&lt;="auditMode":\s*")[^"]*'))</_BdeDevRestoredMode>
+      <_BdeDevRestoredSuppression>$([System.Text.RegularExpressions.Regex]::Match($(_BdeDevRestoreAudit), '(?&lt;="suppressedAdvisories":\s*\{\s*")[^"]*'))</_BdeDevRestoredSuppression>
+      <_BdeDevRestoredNoWarn>$([System.Text.RegularExpressions.Regex]::Match($(_BdeDevRestoreNoWarn), '(?i)NU190[1-5]'))</_BdeDevRestoredNoWarn>
+      <_BdeDevRestoredSources>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(ProjectAssetsFile)')), '"sources":\s*\{[^{}]*(\{[^{}]*\}[^{}]*)*\}'))</_BdeDevRestoredSources>
+      <_BdeDevRestoredFromNuGetOrg>$([System.Text.RegularExpressions.Regex]::IsMatch($(_BdeDevRestoredSources), '(?i)"https://api\.nuget\.org/v3/index\.json"'))</_BdeDevRestoredFromNuGetOrg>
+      <_BdeDevRestoredConfigs>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(ProjectAssetsFile)')), '(?&lt;="configFilePaths":\s*\[\s*")("\s*,\s*"|[^"])*'))</_BdeDevRestoredConfigs>
+      <_BdeDevRestoredConfigs>$([System.Text.RegularExpressions.Regex]::Replace($(_BdeDevRestoredConfigs), '"\s*,\s*"', ';').Replace('\\', '\'))</_BdeDevRestoredConfigs>
+      <_BdeDevRestoreAdvice>Restore again without it, then bump the package an advisory names, or pin the patched version of a transitive one.</_BdeDevRestoreAdvice>
+      <_BdeDevRestoreModeAdvice>$(_BdeDevRestoreAdvice)</_BdeDevRestoreModeAdvice>
+      <_BdeDevRestoreModeAdvice Condition="'$(_BdeDevRestoredAudit)' == 'true' and '$(_BdeDevRestoredLevel)' == 'low'">Add &lt;NuGetAuditMode&gt;all&lt;/NuGetAuditMode&gt; to the project or Directory.Build.props, or take away what sets it for the restore alone, and restore again.</_BdeDevRestoreModeAdvice>
+    </PropertyGroup>
+
+    <ItemGroup Condition="'$(_BdeDevRestoredFromNuGetOrg)' != 'true'">
+      <_BdeDevRestoredConfig Include="$(_BdeDevRestoredConfigs.Split(';'))" />
+      <_BdeDevRestoredConfig Remove="@(_BdeDevRestoredConfig)" Condition="!Exists('%(FullPath)')" />
+      <_BdeDevRestoredConfig>
+        <AuditSources>$([System.Text.RegularExpressions.Regex]::Match($([System.Text.RegularExpressions.Regex]::Replace($([System.IO.File]::ReadAllText('%(FullPath)')), '&lt;!--[\s\S]*?--&gt;', '')), '(?i)&lt;auditSources&gt;\s*&lt;(add|clear)\b[\s\S]*?&lt;/auditSources&gt;'))</AuditSources>
+      </_BdeDevRestoredConfig>
+    </ItemGroup>
+
+    <PropertyGroup Condition="'$(_BdeDevRestoredFromNuGetOrg)' != 'true'">
+      <_BdeDevRestoredAuditSources>@(_BdeDevRestoredConfig->'%(AuditSources)', ' ')</_BdeDevRestoredAuditSources>
+      <_BdeDevRestoredAuditSources>$([System.Text.RegularExpressions.Regex]::Match($(_BdeDevRestoredAuditSources), '(?i)&lt;auditSources&gt;[\s\S]*?&lt;/auditSources&gt;'))</_BdeDevRestoredAuditSources>
+      <_BdeDevRestoredUnaudited Condition="!$([System.Text.RegularExpressions.Regex]::IsMatch($(_BdeDevRestoredAuditSources), '(?i)&lt;add\s'))">true</_BdeDevRestoredUnaudited>
+    </PropertyGroup>
+
+    <Error Code="BDE0023"
+           Condition="'$(_BdeDevRestoredAudit)' != 'true' or '$(_BdeDevRestoredLevel)' != 'low' or '$(_BdeDevRestoredMode)' != 'all'"
+           Text="The restore of $(MSBuildProjectName) ran with NuGetAudit '$(_BdeDevRestoredAudit)', NuGetAuditLevel '$(_BdeDevRestoredLevel)' and NuGetAuditMode '$(_BdeDevRestoredMode)', where the package advisory audit stays at true, low and all. $(_BdeDevRestoreModeAdvice)" />
+    <Error Code="BDE0023"
+           Condition="'$(_BdeDevRestoredSuppression)' != ''"
+           Text="The restore of $(MSBuildProjectName) suppressed the advisory $(_BdeDevRestoredSuppression), which turns the package advisory audit down. $(_BdeDevRestoreAdvice)" />
+    <Error Code="BDE0023"
+           Condition="'$(_BdeDevRestoredNoWarn)' != ''"
+           Text="The restore of $(MSBuildProjectName) was told not to report $(_BdeDevRestoredNoWarn), which turns the package advisory audit down. $(_BdeDevRestoreAdvice)" />
+    <Error Code="BDE0023"
+           Condition="'$(_BdeDevRestoredUnaudited)' == 'true'"
+           Text="The restore of $(MSBuildProjectName) used neither nuget.org nor an audit source, so an advisory could go unreported: name nuget.org, or a mirror that carries its advisories, under auditSources in nuget.config." />
+  </Target>
+
   <Target Name="BdeDevCollectServiceConfig" BeforeTargets="GenerateMSBuildEditorConfigFileCore" DependsOnTargets="BdeDevPrepareHouseAnalysis">
     <PropertyGroup>
       <_BdeDevServiceRoot>$([MSBuild]::GetDirectoryNameOfFileAbove('$(MSBuildProjectDirectory)', '.git/HEAD'))</_BdeDevServiceRoot>
@@ -25,9 +71,24 @@
     </PropertyGroup>
 
     <ItemGroup>
+      <_BdeDevGitMark Include="$(_BdeDevServiceRoot)**/.git;$(_BdeDevServiceRoot)**/.git/HEAD"
+                      Exclude="$(_BdeDevServiceRoot).git;$(_BdeDevServiceRoot).git/**;$(_BdeDevServiceRoot)**/bin/**;$(_BdeDevServiceRoot)**/obj/**;$(_BdeDevServiceRoot)**/node_modules/**" />
+      <_BdeDevNestedCheckout Include="@(_BdeDevGitMark->'%(RootDir)%(Directory)')" Condition="'%(Filename)%(Extension)' == '.git'" />
+      <_BdeDevNestedCheckout Include="@(_BdeDevGitMark->'%(RootDir)%(Directory)../')" Condition="'%(Filename)%(Extension)' == 'HEAD'" />
+    </ItemGroup>
+
+    <PropertyGroup>
+      <_BdeDevNestedGlobs>@(_BdeDevNestedCheckout->'%(FullPath)**')</_BdeDevNestedGlobs>
+      <_BdeDevNestedFiles>@(_BdeDevNestedCheckout->'%(FullPath)**/*.props');@(_BdeDevNestedCheckout->'%(FullPath)**/*.targets');@(_BdeDevNestedCheckout->'%(FullPath)**/*.*proj')</_BdeDevNestedFiles>
+    </PropertyGroup>
+
+    <ItemGroup>
       <_BdeDevHouseInput Include="$(_BdeDevServiceRoot)**/*.props;$(_BdeDevServiceRoot)**/*.targets;$(_BdeDevServiceRoot)**/*.*proj"
-                         Exclude="$(_BdeDevServiceRoot)**/bin/**;$(_BdeDevServiceRoot)**/obj/**;$(_BdeDevServiceRoot)**/.git/**;$(_BdeDevServiceRoot)**/node_modules/**"
+                         Exclude="$(_BdeDevServiceRoot)**/bin/**;$(_BdeDevServiceRoot)**/obj/**;$(_BdeDevServiceRoot)**/.git/**;$(_BdeDevServiceRoot)**/node_modules/**;$(_BdeDevNestedGlobs)"
                          BdeDevHouseInput="MSBuild" />
+      <_BdeDevHouseInput Include="$(_BdeDevNestedFiles)"
+                         Exclude="$(_BdeDevServiceRoot)**/bin/**;$(_BdeDevServiceRoot)**/obj/**;$(_BdeDevServiceRoot)**/.git/**;$(_BdeDevServiceRoot)**/node_modules/**"
+                         BdeDevHouseInput="NestedMSBuild" />
       <_BdeDevHouseInput Include="$(MSBuildProjectFullPath)" BdeDevHouseInput="MSBuild" />
       <_BdeDevHouseInput Include="@(EditorConfigFiles->'%(FullPath)')" BdeDevHouseInput="AnalyzerConfig" />
 

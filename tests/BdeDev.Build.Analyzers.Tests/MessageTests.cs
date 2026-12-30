@@ -15,7 +15,7 @@ public sealed class MessageTests
     [Fact]
     public async Task PackageCommentSaysWhereDocCommentsStay()
     {
-        var project = new HouseProject("BdeDev.Testing").Source("Clock.cs", "namespace BdeDev.Testing;\n\n// a note\npublic sealed class Clock { }\n");
+        var project = new HouseProject("BdeDev.Testing").Setting("BdeDevVersion", "1.0.0").Source("Clock.cs", "namespace BdeDev.Testing;\n\n// a note\npublic sealed class Clock { }\n");
         var message = await MessageOf("BDE0001", new CommentAnalyzer(), project);
 
         Assert.Contains("/// stays only on externally visible API of a BdeDev package", message, StringComparison.Ordinal);

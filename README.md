@@ -170,17 +170,27 @@ the .NET analysers switched off, a lower `AnalysisLevel`, the package advisory a
 arrive in the package too, so a project that drops its reference to `BdeDev.Build` drops the
 rules and the guards with it, and no check in the stamp requires that reference. A rule that is wrong changes here, for every consumer.
 
+The project-file rules read every `.props`, `.targets` and project file in the service's git checkout,
+imported or not, because a file nothing imports today can be imported tomorrow. So a repository that
+also holds an unrelated project is refused on that project's `NoWarn`. `bin`, `obj` and `node_modules`
+are not read. Of another checkout nested inside this one, such as a worktree or a submodule, only the
+files an `<Import>` reaches are read. The import is followed as it is written, so a path built
+entirely by a function or a property is not followed.
+
 - A project's name is PascalCase, each dot-separated part an upper-case letter followed by
   letters and digits only (`BDE0022`), checked before anything else builds.
 - No comments in `.cs` files, tests included (`BDE0001`). The `BdeDev.*` packages keep `///`
-  on public API, because it ships to their callers.
+  on public API, because it ships to their callers. A project elsewhere whose name starts with
+  `BdeDev.` is a service like any other.
 - Banned constructs, from one list in `packages/BdeDev.Build/BannedConstructs.txt`: MediatR,
   Scrutor, a service enumerating its own assembly's types, a repository type, `Result<T>`, and
   a direct `IgnoreQueryFilters` outside the `BdeDev.*` packages.
 - Every `IEndpoint` is named in the route table class, `EndpointExtensions`, and every Wolverine
-  handler is declared with `.Handler<T>()` or named in a class called `Messaging`, as older
-  stamps do. The rule catches the one that was forgotten: it looks for the type's name there, so
-  a mention that maps or registers nothing satisfies it.
+  handler is declared with `.Handler<T>()` or registered in a class called `Messaging`, as older
+  stamps do. The rule catches the one that was forgotten: the type, one of its methods or an
+  instance has to be handed on, to a call, a collection or a variable, so a bare `nameof` or a
+  discarded `typeof` satisfies nothing. It does not follow where the value leads, so a
+  `.Handler<T>()` on routes no host uses still passes.
 - The project's own namespaces are imported in `GlobalUsings.cs` only, and an `extension(...)`
   block holds extension properties or static members, never only instance methods.
 - SQL handed to EF as raw text, or to an ADO.NET command, is a compile-time constant
@@ -189,11 +199,19 @@ rules and the guards with it, and no check in the stamp requires that reference.
 - A known advisory at high or critical severity on any package in the graph, direct or transitive,
   fails the build (`NU1903`, `NU1904`); a low or moderate one is a warning (`NU1901`, `NU1902`),
   under `dotnet build --no-restore -warnaserror` too. Restore reads no package's build files, so
-  `-warnaserror` given to the restore itself makes every advisory an error: restore first, as the
+  `-warnaserror` given to the restore itself, or `TreatWarningsAsErrors` in the service's own files,
+  makes every advisory an error: leave the property to the package and restore first, as the
   stamped CI does. Turning the audit down is an error of its own (`BDE0023`): `NuGetAudit` off,
   `NuGetAuditLevel` above `low`, `NuGetAuditMode` `direct`, a `NuGetAuditSuppress` item, or one of
   those codes silenced. The way out is to bump the package, or to pin the patched version of a
-  transitive one, which a stamp does through its exception list.
+  transitive one, which a stamp does through its exception list. The build also reads what the restore
+  itself recorded in `project.assets.json`, so an audit turned down for the restore alone, by a switch
+  or by a file no rule reads, is refused too. The stamped `nuget.config` names nuget.org under
+  `auditSources`, so the audit survives a move of the package sources to a mirror. A restore that used
+  neither nuget.org nor an audit source is refused, and so is an audit source that carries no advisory
+  data (`NU1905`). A project that targets a framework below .NET 10 sets
+  `<NuGetAuditMode>all</NuGetAuditMode>` itself, because the SDK audits only direct packages there
+  and restore reads nothing this package could set.
 - A FluentMigrator migration's type carries its file's name, timestamp included
   (`M202610172100CreateTodos`), so the file-name rule holds everywhere.
 
@@ -554,7 +572,7 @@ and layer its name claims. Artifacts are kept 90 days; an older tree is simply b
 
 Each merged version bump is a tree to prove and usually a release to publish, so `renovate.json`
 gathers third-party updates instead of taking each as it ships. Renovate creates and updates
-its branches only in one window, early on Monday, and sorts what it finds into lanes:
+its branches in one window, early on Monday, and sorts what it finds into lanes:
 
 - patches in one pull request, the group `third-party`, on the branch
   `renovate/patch-third-party`, the one `build.yml` runs the full layer for. Renovate adds the
@@ -564,6 +582,17 @@ its branches only in one window, early on Monday, and sorts what it finds into l
   package: its patch is offered beside a newer minor, not replaced by it;
 - each major only on request, from the checkbox on Renovate's dependency dashboard issue, so
   none is built before someone means to take it.
+
+A high or critical advisory does not wait for Monday. When a Build of `main` goes red on one
+(`NU1903`, `NU1904`), `.github/workflows/urgent-renovate.yml` ticks the patch and minor lanes on the
+dependency dashboard issue, which Renovate reads as leave to skip its schedule, so its next nightly
+run proposes them. It does so on every such red Build, since a fix may ship after the first, and leaves one
+comment there for each advisory, naming the package. A pull request someone edited by hand is left
+alone, because Renovate would discard the edits. The lanes' names in `renovate.json` keep to plain
+letters, digits, spaces and hyphens, from which the script works out their branches. An advisory neither lane lifts, such as one on a transitive package
+no parent has moved past, needs the patched version pinned by hand. A low or moderate advisory starts
+nothing, and Renovate's own vulnerability pull requests are off because they ignore severity: its fix
+comes with a Monday pull request.
 
 The third-party actions in `.github/` ride the same lanes. Each names the full commit it runs, with
 its version after it (`@<commit> # v4.4.0`), because a tag can be moved to other code and a commit

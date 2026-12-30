@@ -35,6 +35,7 @@ on:
       - "scripts/tag-still.sh"
       - "scripts/take-pack.sh"
       - "scripts/template-combinations.sh"
+      - "scripts/urgent-renovate.sh"
 
 permissions:
   contents: read

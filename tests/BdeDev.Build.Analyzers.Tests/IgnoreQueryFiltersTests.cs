@@ -29,7 +29,11 @@ public sealed class IgnoreQueryFiltersTests
 
     [Fact]
     public async Task ABdeDevPackageMayCallIgnoreQueryFilters() =>
-        Assert.Empty(await Analyze(new HouseProject("BdeDev.Ownership"), "rows.IgnoreQueryFilters()"));
+        Assert.Empty(await Analyze(new HouseProject("BdeDev.Ownership").Setting("BdeDevVersion", "1.0.0"), "rows.IgnoreQueryFilters()"));
+
+    [Fact]
+    public async Task AServiceNamedLikeAPackageIsStillAService() =>
+        Assert.Equal(["BDE0007"], Found.Ids(await Analyze(new HouseProject("BdeDev.Orders"), "rows.IgnoreQueryFilters()")));
 
     [Fact]
     public async Task AQueryWithItsFiltersBuilds() => Assert.Empty(await Analyze(new HouseProject(), "rows.Where(row => row > 0)"));
