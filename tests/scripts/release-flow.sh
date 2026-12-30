@@ -1701,7 +1701,16 @@ report_check "with one new package, the established BdeDev.Api still needs its g
 renovate_report "$(central "[$(dep BdeDev.Api 0.1.1),$(dep BdeDev.Build 0.1.0)]")"
 report_check "the release canary still needs every pin, the new one included, at exactly 0.1.1" 1 "did not propose 0.1.1 on renovate/bdedev-opinions in Directory.Packages.props for: BdeDev.Build" 0.1.1
 renovate_report "$(central "[$(dep BdeDev.Api 0.1.1),$(dep BdeDev.Build "" "" 0.1.1)]")"
+feed_versions BdeDev.Build 0.1.1-rc.1 0.1.1
 report_check "the release canary passes a package whose only release is this one, since Renovate resolves its stale pin straight to it" 0 "all 2 BdeDev.* pins of Directory.Packages.props move to 0.1.1 on renovate/bdedev-opinions, 1 of them first released at it" 0.1.1
+feed_versions BdeDev.Build 0.1.0 0.1.1-rc.1 0.1.1
+report_check "not one the feed holds an earlier release of, which Renovate should have moved from" 1 "is not the one release on the feed of these pins, which Renovate resolved straight to it: BdeDev.Build" 0.1.1
+feed_versions BdeDev.Build 0.1.1-rc.1
+report_check "nor one whose release the feed does not list" 1 "is not the one release on the feed of these pins, which Renovate resolved straight to it: BdeDev.Build" 0.1.1
+echo "gh: Not Found (HTTP 404)" > "$(fixture_path "users/${repo_slug%%/*}/packages/nuget/BdeDev.Build/versions").fail"
+expect "nor one the feed answers 404 for, asked as often as a candidate's" 1 "still answered 404 for BdeDev.Build after 2 attempt(s)" \
+  env CANARY_ATTEMPTS=2 CANARY_WAIT=0 bash "$source_root/scripts/canary-renovate-report.sh" "$work/report.json" 0.1.1 "$work/stamp"
+rm -f "$(fixture_path "users/${repo_slug%%/*}/packages/nuget/BdeDev.Build/versions").fail"
 renovate_report "$(central "[$(dep BdeDev.Api 0.1.1),$(dep BdeDev.Build 0.1.0 "" 0.1.1)]")"
 report_check "but not one that Renovate would move anywhere else" 1 "did not propose 0.1.1 on renovate/bdedev-opinions in Directory.Packages.props for: BdeDev.Build" 0.1.1
 renovate_report "$(central "[$(dep BdeDev.Api 0.1.1),$(dep BdeDev.Build "" "" 0.1.1 | jq -c '.currentValue = "0.1.1"')]")"
