@@ -1725,6 +1725,70 @@ expect "an image that cannot be inspected fails the check" 1 "could not inspect 
 expect "a docker run that exits 125 fails the check" 1 "docker run exited 125" env DOCKER_RUN_STATUS=125 bash "$source_root/scripts/canary-image-agent-files.sh" probe:ci
 expect "an image whose find prints an agent file fails the check" 1 "carries agent files" env DOCKER_RUN_OUTPUT=/app/AGENTS.md bash "$source_root/scripts/canary-image-agent-files.sh" probe:ci
 
+echo "--- The canary reads each default stamp's three signals out of its own collector"
+telemetry="$work/telemetry"
+mkdir -p "$telemetry/bin" "$telemetry/stamp"
+cat > "$telemetry/bin/docker" <<'SH'
+#!/usr/bin/env bash
+printf '%s token=%s guild=%s\n' "$*" "${DISCORD_TOKEN:-}" "${DISCORD_GUILD_ID:-}" >> "$TELEMETRY_CALLS"
+case "$1 ${2:-}" in
+  "compose config") printf '%s' "$COMPOSE_CONFIG" ;;
+  "compose up") exit "${COMPOSE_UP_STATUS:-0}" ;;
+  "compose ps") echo app-container ;;
+  "compose logs") [[ "$*" != *collector* ]] || cat "$COLLECTOR_LOG" ;;
+  "compose stop" | "compose down") ;;
+  "inspect "*) echo 192.0.2.1 ;;
+  *) echo "docker stub: '$*' is not stubbed" >&2; exit 1 ;;
+esac
+SH
+cat > "$telemetry/bin/curl" <<'SH'
+#!/usr/bin/env bash
+exit "${CURL_STATUS:-0}"
+SH
+chmod +x "$telemetry/bin/docker" "$telemetry/bin/curl"
+export TELEMETRY_CALLS="$telemetry/calls.log" COLLECTOR_LOG="$telemetry/collector.log"
+export COMPOSE_CONFIG='{"services":{"collector":{"image":"otel"},"api":{"build":{"context":"."}}}}'
+collected() {
+  printf '2026-01-01T00:00:00.000Z\tinfo\t%s #0\nResource SchemaURL: \nResource attributes:\n     -> telemetry.sdk.language: Str(dotnet)\n     -> service.name: Str(%s)\nScope #0\nAttributes:\n     -> service.name: Str(%s)\n' "$1" "$2" "${3:-$2}"
+}
+telemetry_check() {
+  local name="$1" status="$2" text="$3"
+  shift 3
+  : > "$TELEMETRY_CALLS"
+  expect "$name" "$status" "$text" env PATH="$telemetry/bin:$PATH" TELEMETRY_ATTEMPTS=2 TELEMETRY_WAIT=0 DISCORD_TOKEN=a-callers-token "$@" \
+    bash "$source_root/scripts/canary-telemetry.sh" "$telemetry/stamp" Probe.Api
+}
+{ collected ResourceSpans Probe.Api; collected ResourceMetrics Probe.Api; collected ResourceLog Probe.Api; } > "$COLLECTOR_LOG"
+telemetry_check "a stamp whose three signals reached the collector passes" 0 "received logs metrics traces from api under service.name Probe.Api"
+same "the app is stopped before the collector is read, so what it buffers is sent first, and the stack is taken down last" \
+  "$(grep -oE '^compose (up|stop|logs|down)' "$TELEMETRY_CALLS" | sed 's/^compose //' | paste -sd' ' -)" "up stop logs down"
+same "every call gets the malformed token the bot never sends to Discord, whatever token the caller holds" \
+  "$(grep -c 'token=not-a-token guild=[0-9]' "$TELEMETRY_CALLS")" "$(count_lines "$(cat "$TELEMETRY_CALLS")")"
+telemetry_check "an app that never answers fails the check" 1 "api never answered /health/live" CURL_STATUS=7
+same "and its stack is still taken down" "$(grep -c '^compose down' "$TELEMETRY_CALLS")" 1
+telemetry_check "a compose file that does not start fails the check" 1 "docker compose up failed" COMPOSE_UP_STATUS=17
+telemetry_check "a compose file that builds no service fails the check" 1 "expected one service that compose.yaml builds, found: none" \
+  COMPOSE_CONFIG='{"services":{"collector":{"image":"otel"}}}'
+{ collected ResourceMetrics Probe.Api; collected ResourceLog Probe.Api; } > "$COLLECTOR_LOG"
+telemetry_check "a stamp whose traces never arrive fails the check" 1 "only: logs metrics; wanted logs metrics traces"
+{ collected ResourceSpans Probe.Api; collected ResourceLog Probe.Api; } > "$COLLECTOR_LOG"
+telemetry_check "a stamp whose metrics never arrive fails the check" 1 "only: logs traces; wanted logs metrics traces"
+{ collected ResourceSpans Probe.Api; collected ResourceMetrics Probe.Api; } > "$COLLECTOR_LOG"
+telemetry_check "a stamp whose logs never arrive fails the check" 1 "only: metrics traces; wanted logs metrics traces"
+{ collected ResourceSpans unknown_service Probe.Api; collected ResourceMetrics Probe.Api; collected ResourceLog Probe.Api; } > "$COLLECTOR_LOG"
+telemetry_check "a signal under another service.name does not count, even when a record's own attribute holds the right one" 1 "only: logs metrics; wanted logs metrics traces"
+stamp_job="$(job_block consumer.yml stamp)"
+for template in "$source_root"/templates/*/.template.config/template.json; do
+  short_name="$(jq -r '.shortName' "$template")"
+  same "text check: the canary stamps $short_name with its defaults" \
+    "$(grep -A1 -xF "          - template: $short_name" <<<"$stamp_job" | grep -cxF "            stamp: default" || true)" 1
+done
+same "text check: the canary reads the signals of every default stamp, after its image is built" \
+  "$(grep -oE 'docker build --secret|if: matrix.stamp == .default.$|canary-telemetry.sh probe .*' <<<"$stamp_job" | paste -sd'|' -)" \
+  "docker build --secret|if: matrix.stamp == 'default'|canary-telemetry.sh probe \${{ matrix.app }}"
+same "text check: the canary's stamp job fetches every script it runs" \
+  "$(comm -23 <(grep -oE 'repo/scripts/[A-Za-z0-9.-]+' <<<"$stamp_job" | sed 's|^repo/||' | sort -u) <(sed -nE 's|^ +(scripts/[A-Za-z0-9.-]+)$|\1|p' <<<"$stamp_job" | sort -u))" ""
+
 echo "--- Build packs once, checks in parallel and proves once, and its lanes match Renovate's"
 build_jobs="$(awk '/^jobs:$/ { inside = 1; next } inside && /^  [A-Za-z0-9_-]+:$/ { sub(/:$/, "", $1); print $1 }' "$workflow/build.yml" | paste -sd' ' -)"
 same "text check: build.yml's jobs are the pack, the checks beside each other and the proof" "$build_jobs" \

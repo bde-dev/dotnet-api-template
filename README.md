@@ -98,7 +98,11 @@ runs this same path against the exact version every Release publishes, release c
 included, against the latest release every Monday, and by hand, never on a push. It keeps only what needs the published feed: each template's default
 stamp and, where the template has symbols, the stamp with every one, each checked to pin the installed pack, run through its own CI,
 its Dockerfile held to its shape and built as an image, beside a Renovate job for each template that proves a
-stale pin is found. Every supported combination is proven earlier, from the pack each commit
+stale pin is found. Each default stamp also runs through its own `compose.yaml`, and
+`scripts/canary-telemetry.sh` fails unless its traces, metrics and logs reach that file's collector under
+the stamp's `service.name`. The bot runs there on a malformed token, which it never sends to Discord, so
+its signals are those of a bot that stays offline: the span is a health probe's, and no span of an
+interaction and no measurement of a connected gateway is shown. Every supported combination is proven earlier, from the pack each commit
 builds, by the template tests (see [Testing the template](#testing-the-template)).
 
 ## After stamping

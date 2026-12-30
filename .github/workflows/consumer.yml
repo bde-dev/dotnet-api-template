@@ -64,6 +64,7 @@ jobs:
             scripts/canary-image-agent-files.sh
             scripts/canary-install.sh
             scripts/canary-pins-at.sh
+            scripts/canary-telemetry.sh
             scripts/PinsRead.proj
             scripts/check-stamped-ci.sh
             scripts/check-stamped-image.sh
@@ -91,6 +92,10 @@ jobs:
 
       - name: The runtime image carries no agent file
         run: bash repo/scripts/canary-image-agent-files.sh probe:ci
+
+      - name: The default stamp's own compose.yaml carries its traces, metrics and logs to its collector
+        if: matrix.stamp == 'default'
+        run: bash repo/scripts/canary-telemetry.sh probe ${{ matrix.app }}
 
   renovate:
     runs-on: ubuntu-latest
