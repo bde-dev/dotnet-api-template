@@ -40,7 +40,12 @@ public static class MessagingExtensions
 
         builder.UseWolverine(options =>
         {
-            var database = builder.Configuration.GetConnectionString(DatabaseOptions.ConnectionStringName) ?? "";
+            var database = builder.Configuration.GetConnectionString(DatabaseOptions.ConnectionStringName);
+            if (string.IsNullOrWhiteSpace(database))
+            {
+                throw new InvalidOperationException(DatabaseOptions.MissingConnectionString);
+            }
+
             var buildOnStart = builder.Configuration.GetValue<bool>(DatabaseOptions.MigrateOnStartupKey);
 
             options.UsePostgresqlPersistenceAndTransport(database, StorageSchema, transportSchema: QueueSchema)
