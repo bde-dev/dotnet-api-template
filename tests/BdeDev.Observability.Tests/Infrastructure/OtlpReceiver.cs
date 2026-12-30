@@ -12,6 +12,7 @@ public sealed class OtlpReceiver : IDisposable
     private readonly List<OtlpPayload.LogRecord> _logs = [];
     private readonly List<IReadOnlyDictionary<string, string>> _metricResources = [];
     private readonly List<string> _metricNames = [];
+    private readonly List<OtlpPayload.MetricPoint> _metricPoints = [];
     private readonly List<string> _paths = [];
 
     public OtlpReceiver()
@@ -33,6 +34,8 @@ public sealed class OtlpReceiver : IDisposable
     public IReadOnlyList<IReadOnlyDictionary<string, string>> MetricResources => Snapshot(_metricResources);
 
     public IReadOnlyList<string> MetricNames => Snapshot(_metricNames);
+
+    public IReadOnlyList<OtlpPayload.MetricPoint> MetricPoints => Snapshot(_metricPoints);
 
     public static async Task<bool> WaitForAsync(Func<bool> condition, TimeSpan timeout)
     {
@@ -113,6 +116,7 @@ public sealed class OtlpReceiver : IDisposable
                 case "/v1/metrics":
                     _metricResources.AddRange(OtlpPayload.MetricResources(bytes));
                     _metricNames.AddRange(OtlpPayload.MetricNames(bytes));
+                    _metricPoints.AddRange(OtlpPayload.MetricPoints(bytes));
                     break;
                 default:
                     break;

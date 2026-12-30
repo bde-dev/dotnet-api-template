@@ -205,6 +205,32 @@ jobs:
           dotnet format --verify-no-changes --no-restore
           dotnet test --no-build
 
+  discord:
+    needs: pack
+    if: needs.pack.outputs.proven == 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.pack.outputs.commit }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: ./.github/actions/this-pack
+        id: pack
+        with:
+          digests: ${{ needs.pack.outputs.digests }}
+
+      - name: The Discord bot tests build with warnings as errors, are format-clean and pass
+        if: ${{ !cancelled() && steps.pack.outcome == 'success' }}
+        working-directory: tests/BdeDev.Discord.Tests
+        run: |
+          dotnet restore
+          dotnet build --no-restore -warnaserror
+          dotnet format --verify-no-changes --no-restore
+          dotnet test --no-build
+
   analysers:
     needs: pack
     if: needs.pack.outputs.proven == 'false'
@@ -319,7 +345,7 @@ jobs:
           if-no-files-found: error
 
   proof:
-    needs: [pack, applications, release-flow, observability, analysers, template-tests]
+    needs: [pack, applications, release-flow, observability, discord, analysers, template-tests]
     if: ${{ !cancelled() && needs.pack.result == 'success' && needs.pack.outputs.proven == 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
