@@ -1525,6 +1525,8 @@ text_check "benchmarks.yml fails a run that executed no benchmark or in which on
 text_check "benchmarks.yml installs through canary-install.sh" grep -qF "bash repo/scripts/canary-install.sh" "$workflow/benchmarks.yml"
 same "text check: every rule the ZAP scan ignores carries its reason, so the lines of tests/zap/rules.tsv without one number" \
   "$(grep -cvE $'^[0-9]+\tIGNORE\t\\([^ )].{19,}\\)$' "$source_root/tests/zap/rules.tsv")" 0
+same "text check: the ZAP scan opens no folder to everyone but one inside its own private work folder" \
+  "$(grep -nE 'chmod|install -m|umask' "$source_root/tests/zap/scan.sh" | grep -vE '^[0-9]+:chmod 777 "\$work/report"$' || true)" ""
 text_check "the ZAP scan runs silent, so its rules are those of the pinned image" grep -qF -- '-z "-silent ' "$source_root/tests/zap/scan.sh"
 same "text check: benchmarks.yml adds no NuGet source and installs no template itself" "$(grep -nE 'nuget add source|dotnet new install' "$workflow/benchmarks.yml" || true)" ""
 sources_of_own_packages() {
