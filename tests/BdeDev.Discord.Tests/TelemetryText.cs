@@ -12,10 +12,11 @@ internal static class TelemetryText
                 span.Name,
                 span.StatusMessage,
                 .. Texts(span.Attributes),
+                .. Texts(span.Resource),
                 .. span.Events.SelectMany(recorded => Texts(recorded.Attributes).Append(recorded.Name)),
             ]),
-            .. telemetry.Logs.SelectMany(log => Texts(log.Attributes).Append(log.Body)),
-            .. telemetry.MetricPoints.SelectMany(point => Texts(point.Attributes).Append(point.Name)),
+            .. telemetry.Logs.SelectMany(log => Texts(log.Attributes).Concat(Texts(log.Resource)).Append(log.Body).Append(log.Category)),
+            .. telemetry.MetricPoints.SelectMany(point => Texts(point.Attributes).Concat(Texts(point.Resource)).Append(point.Name)),
         ];
     }
 

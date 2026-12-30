@@ -96,6 +96,36 @@ public sealed class ConnectionStateTests
     }
 
     [Fact]
+    public async Task ABotWhoseStrategyAllowsNoRetryStillConnectsOnce()
+    {
+        using var discord = new FakeDiscord();
+        await using var host = await DiscordHost.StartAsync(
+            discord,
+            _ => { },
+            services: services => services.ConfigureDiscordGateway(options => options.ReconnectStrategy = new NeverRetry()));
+
+        await AssertBothSayAsync(host, connected: true);
+
+        Assert.Equal(1, discord.Connections);
+    }
+
+    [Fact]
+    public async Task ABotThatMayNotRetryAfterAFailedConnectionSaysItStaysOffline()
+    {
+        using var discord = new FakeDiscord { GatewayUnreachable = true };
+        await using var host = await DiscordHost.StartAsync(
+            discord,
+            _ => { },
+            services: services => services.ConfigureDiscordGateway(options => options.ReconnectStrategy = new NeverRetry()));
+        Assert.True(await OtlpReceiver.WaitForAsync(() => ErrorLines.OfTheBot(host.Telemetry).Count > 0, FakeDiscord.Patience), "Nothing said that the bot stays offline.");
+
+        await host.StopAndFlushAsync();
+
+        Assert.Contains("allows no further attempt", Assert.Single(ErrorLines.OfTheBot(host.Telemetry)).Body, StringComparison.Ordinal);
+        Assert.Single(Warnings(host));
+    }
+
+    [Fact]
     public async Task AFailedFirstConnectionIsLoggedByItsTypeAndCodesWithoutItsMessage()
     {
         using var discord = new FakeDiscord { GatewayUnreachable = true };
@@ -358,6 +388,11 @@ public sealed class ConnectionStateTests
 
     private static IReadOnlyList<OtlpPayload.MetricPoint> Exported(DiscordHost host) =>
         [.. host.Telemetry.MetricPoints.Where(point => string.Equals(point.Name, Metric, StringComparison.Ordinal))];
+
+    private sealed class NeverRetry : IReconnectStrategy
+    {
+        public IEnumerable<TimeSpan> GetDelays() => [];
+    }
 
     private sealed class RetryEveryTenthOfASecond : IReconnectStrategy
     {
