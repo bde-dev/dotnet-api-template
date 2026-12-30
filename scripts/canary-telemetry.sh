@@ -10,7 +10,8 @@ service_name="$2"
 attempts="${TELEMETRY_ATTEMPTS:-60}"
 wait_seconds="${TELEMETRY_WAIT:-1}"
 
-export COMPOSE_PROJECT_NAME=canary-telemetry
+run_id="$(cat /proc/sys/kernel/random/uuid)"
+export COMPOSE_PROJECT_NAME="canary-telemetry-$run_id"
 export DISCORD_TOKEN=not-a-token
 export DISCORD_GUILD_ID=123456789012345678
 
@@ -35,7 +36,7 @@ signals_received() {
 app="$(docker compose config --format json | jq -r '.services | to_entries[] | select(.value.build) | .key')" || fail "compose.yaml in $1 could not be read"
 [[ "$app" =~ ^[a-z0-9_-]+$ ]] || fail "expected one service that compose.yaml builds, found: ${app:-none}"
 
-trap 'docker compose down --volumes --remove-orphans >/dev/null 2>&1 || true' EXIT
+trap 'docker compose down --volumes --remove-orphans --rmi local >/dev/null 2>&1 || true' EXIT
 docker compose up --detach --build || fail "docker compose up failed"
 
 container="$(docker compose ps --all --quiet "$app")"

@@ -1730,7 +1730,7 @@ telemetry="$work/telemetry"
 mkdir -p "$telemetry/bin" "$telemetry/stamp"
 cat > "$telemetry/bin/docker" <<'SH'
 #!/usr/bin/env bash
-printf '%s token=%s guild=%s\n' "$*" "${DISCORD_TOKEN:-}" "${DISCORD_GUILD_ID:-}" >> "$TELEMETRY_CALLS"
+printf '%s token=%s guild=%s project=%s\n' "$*" "${DISCORD_TOKEN:-}" "${DISCORD_GUILD_ID:-}" "${COMPOSE_PROJECT_NAME:-}" >> "$TELEMETRY_CALLS"
 case "$1 ${2:-}" in
   "compose config") printf '%s' "$COMPOSE_CONFIG" ;;
   "compose up") exit "${COMPOSE_UP_STATUS:-0}" ;;
@@ -1764,6 +1764,14 @@ same "the app is stopped before the collector is read, so what it buffers is sen
   "$(grep -oE '^compose (up|stop|logs|down)' "$TELEMETRY_CALLS" | sed 's/^compose //' | paste -sd' ' -)" "up stop logs down"
 same "every call gets the malformed token the bot never sends to Discord, whatever token the caller holds" \
   "$(grep -c 'token=not-a-token guild=[0-9]' "$TELEMETRY_CALLS")" "$(count_lines "$(cat "$TELEMETRY_CALLS")")"
+projects_of_the_run() { sed -n 's/.* project=//p' "$TELEMETRY_CALLS" | sort -u; }
+first_run="$(projects_of_the_run)"
+same "one run works in one Compose project" "$(count_lines "$first_run")" 1
+same "and removes the images Compose built for it with the rest" "$(grep -c '^compose down .*--rmi local' "$TELEMETRY_CALLS" || true)" 1
+telemetry_check "a second run passes, with a caller's own project named in its environment" 0 "received logs metrics traces" COMPOSE_PROJECT_NAME=someone-elses
+second_run="$(projects_of_the_run)"
+text_check "each run's project is its own, never the caller's or another run's, so the cleanup reaches nothing it did not make" \
+  test "$(printf '%s\n' someone-elses canary-telemetry "$first_run" "$second_run" | sort -u | wc -l)" -eq 4
 telemetry_check "an app that never answers fails the check" 1 "api never answered /health/live" CURL_STATUS=7
 same "and its stack is still taken down" "$(grep -c '^compose down' "$TELEMETRY_CALLS")" 1
 telemetry_check "a compose file that does not start fails the check" 1 "docker compose up failed" COMPOSE_UP_STATUS=17
