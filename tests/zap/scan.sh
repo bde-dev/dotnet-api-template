@@ -69,7 +69,7 @@ wait "$image" || { cat "$work/image.log" >&2; fail "the scanner's image did not 
 before="$(wc -l < "$reports/service.log")"
 status=0
 docker run --rm --name "$scanner" --network host --add-host "$host:127.0.0.1" --volume "$reports:/zap/wrk" bdedev-zap \
-  zap-api-scan.py -t openapi.json -f openapi -O "$target" -c rules.tsv -z "-Xmx512m" -J zap.json -r zap.html || status=$?
+  zap-api-scan.py -t openapi.json -f openapi -O "$target" -c rules.tsv -z "-silent -Xmx512m" -J zap.json -r zap.html || status=$?
 
 case "$status" in
   0) ;;
