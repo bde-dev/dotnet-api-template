@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Title>BdeDev Discord bot on NetCord</Title>
+    <Description>A Discord gateway bot on NetCord, wired by one call into a host that ConfigureObservability already configured: slash commands, buttons, select menus and modals the app declares, settings validated on start, and command registration that is guild-scoped unless a setting says otherwise.</Description>
+    <PackageTags>aspnetcore;discord;netcord;bot;opentelemetry</PackageTags>
+    <TargetFramework>net11.0</TargetFramework>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\BdeDev.Api\BdeDev.Api.csproj" />
+    <ProjectReference Include="..\BdeDev.Observability\BdeDev.Observability.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="NetCord.Hosting.Services" PrivateAssets="none" />
+  </ItemGroup>
+
+</Project>

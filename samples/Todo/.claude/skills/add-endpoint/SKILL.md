@@ -97,7 +97,7 @@ The schema belongs to FluentMigrator; EF Core only maps it.
 3. In `src/Todo.Api/Data/AppDbContext.cs`, add `public DbSet<<Entity>> <Entities> => Set<<Entity>>();` and `modelBuilder.ApplyConfiguration(new <Entity>Configuration());`.
 4. `SchemaDriftTests` picks the new entity up by itself and fails if the migration and the mapping disagree.
 
-A create that clients may retry takes an `Idempotency-Key` header the way `CreateList` does: the key row is inserted with `ON CONFLICT DO NOTHING` in the same transaction as the write, and the unique key decides between 201, a replayed 200 and 409. Never check for a duplicate in memory first. `IdempotencyTests` is the test to copy.
+A create that clients may retry takes an `Idempotency-Key` header the way `CreateList` does: the key row is inserted with `ON CONFLICT DO NOTHING` in the same transaction as the write, and the unique key decides between 201, a replayed 200 and 409. Never check for a duplicate in memory first. Answer 400 to a key longer than `IdempotencyKey.MaxLength`. Build the replayed response from the request and the key row, never from the entity as it is now: a replay repeats the first answer. `IdempotencyTests` is the test to copy.
 
 ## Scope it to the caller
 
@@ -117,7 +117,7 @@ Every route already requires a token through the fallback policy; add nothing fo
 Only read endpoints for a single item are cached; list endpoints are not.
 
 - The read endpoint owns the key and puts the caller in it, so a cached row never crosses callers: `public static string CacheKey(Guid ownerId, Guid id) => $"<noun>:{ownerId}:{id}";`.
-- The read handler takes `HybridCache cache` and loads through `cache.GetOrCreateAsync(key, state, static (state, token) => LoadAsync(...), cancellationToken: cancellationToken)`; a `null` result is removed with `cache.RemoveAsync(key, cancellationToken)` before returning 404. Copy `src/Todo.Api/Features/Lists/GetList.cs`.
+- The read handler takes `HybridCache cache` and loads through `cache.GetOrCreateAsync(key, state, static (state, entry, token) => FillAsync(...), cancellationToken: cancellationToken)`. Copy `FillAsync` from `src/Todo.Api/Features/Lists/GetList.cs`: it turns off the cache's own write, stores the row itself, reads the row again and removes the entry when the two differ, so a write that commits during the fill leaves no stale entry behind. A missing row is never stored.
 - Every write slice that changes that data takes `HybridCache cache` and calls `await cache.RemoveAsync(<Read>.CacheKey(...), cancellationToken);` after the write has committed, as `src/Todo.Api/Features/Items/CompleteItem.cs` does.
 - A create never invalidates anything: a miss is never cached, so there is no key to remove; only a write that changes an existing row removes its key.
 - Both need `using Microsoft.Extensions.Caching.Hybrid;`.

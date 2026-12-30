@@ -1,5 +1,7 @@
 using System.Net;
 using BdeDev.Testing.Jwt;
+using Microsoft.IdentityModel.JsonWebTokens;
+using Microsoft.IdentityModel.Tokens;
 
 namespace WebApiTemplate.Api.Tests.Infrastructure;
 
@@ -53,6 +55,18 @@ public sealed class AuthTests(ApiFixture factory)
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
+    [Fact]
+    public async Task TokenWithoutASubjectIsRejected()
+    {
+        using var client = factory.CreateClient();
+        client.UseBearer(TokenWithoutASubject(factory.Jwt));
+
+        using var response = await client.GetAsync(_me, TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Contains(response.Headers.WwwAuthenticate, h => string.Equals(h.Scheme, "Bearer", StringComparison.Ordinal));
+    }
+
     [Theory]
     [InlineData("/health/live")]
     [InlineData("/health/ready")]
@@ -76,4 +90,13 @@ public sealed class AuthTests(ApiFixture factory)
 
         Assert.Equal("alice", me?.Subject);
     }
+
+    private static string TokenWithoutASubject(TestJwtIssuer issuer) =>
+        new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
+        {
+            Issuer = issuer.Issuer,
+            Audience = issuer.Audience,
+            Expires = DateTime.UtcNow.AddMinutes(5),
+            SigningCredentials = new SigningCredentials(issuer.Key, SecurityAlgorithms.HmacSha256),
+        });
 }

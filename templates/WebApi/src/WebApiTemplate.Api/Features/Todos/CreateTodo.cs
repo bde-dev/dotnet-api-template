@@ -59,6 +59,13 @@ public sealed class CreateTodo : IEndpoint
             return Created(todo);
         }
 
+        if (key.Length > IdempotencyKey.MaxLength)
+        {
+            return TypedResults.Problem(
+                statusCode: StatusCodes.Status400BadRequest,
+                title: $"Idempotency-Key is longer than {IdempotencyKey.MaxLength} characters.");
+        }
+
         var hash = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(request)));
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         context.Todos.Add(todo);
@@ -81,15 +88,11 @@ public sealed class CreateTodo : IEndpoint
 
         await transaction.RollbackAsync(cancellationToken);
         var existing = await context.IdempotencyKeys.AsNoTracking().SingleAsync(k => k.Key == key, cancellationToken);
-        if (!string.Equals(existing.RequestHash, hash, StringComparison.Ordinal))
-        {
-            return TypedResults.Problem(
+        return string.Equals(existing.RequestHash, hash, StringComparison.Ordinal)
+            ? TypedResults.Ok(new Response(existing.TodoId, request.Title, IsComplete: false))
+            : TypedResults.Problem(
                 statusCode: StatusCodes.Status409Conflict,
                 title: "Idempotency-Key was already used with a different request body.");
-        }
-
-        var original = await context.Todos.AsNoTracking().SingleAsync(t => t.Id == existing.TodoId, cancellationToken);
-        return TypedResults.Ok(new Response(original.Id, original.Title, original.IsComplete));
     }
 
     private static CreatedAtRoute<Response> Created(Todo todo) =>

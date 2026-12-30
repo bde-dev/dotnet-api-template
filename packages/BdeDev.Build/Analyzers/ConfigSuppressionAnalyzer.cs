@@ -40,7 +40,7 @@ public sealed class ConfigSuppressionAnalyzer : DiagnosticAnalyzer
             return;
         }
 
-        Report(context, text, HouseDiagnostics.NoWarn, MSBuildNoWarn.Find(text.ToString()));
+        Report(context, text, HouseDiagnostics.NoWarn, MSBuildNoWarn.Find(file.Path, text.ToString()));
     }
 
     private static void Report(

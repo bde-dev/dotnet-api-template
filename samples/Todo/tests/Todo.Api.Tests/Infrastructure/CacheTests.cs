@@ -1,4 +1,7 @@
+using System.Data.Common;
 using System.Net;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using StackExchange.Redis;
 
@@ -24,6 +27,26 @@ public sealed class CacheTests(ApiFixture fixture)
         Assert.Equal("Cached", stale!.Title);
         Assert.Equal("Renamed", fresh!.Title);
         Assert.Contains(fresh.Items, i => string.Equals(i.Title, "Milk", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task AFillThatAWriteOvertakesLeavesNothingStale()
+    {
+        var afterTheNextRead = new AfterTheNextRead("todo_items");
+        using var host = fixture.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
+            services.ConfigureDbContext<AppDbContext>(options => options.AddInterceptors(afterTheNextRead))));
+        using var client = host.CreateClient();
+        using var elsewhere = fixture.CreateClient();
+        var created = await client.CreateListAsync("Overtake me");
+        var list = new Uri($"/lists/{created.Id}", UriKind.Relative);
+        afterTheNextRead.Do(() => client.AddItemAsync(created.Id, "Milk"));
+
+        _ = await client.GetFromJsonAsync<GetList.Response>(list, TestContext.Current.CancellationToken);
+        var after = await client.GetFromJsonAsync<GetList.Response>(list, TestContext.Current.CancellationToken);
+        var afterElsewhere = await elsewhere.GetFromJsonAsync<GetList.Response>(list, TestContext.Current.CancellationToken);
+
+        Assert.Single(after!.Items);
+        Assert.Single(afterElsewhere!.Items);
     }
 
     [Fact]
@@ -86,5 +109,24 @@ public sealed class CacheTests(ApiFixture fixture)
         await using var command = new NpgsqlCommand("SELECT id FROM users WHERE subject = @subject", connection);
         command.Parameters.AddWithValue("subject", subject);
         return (Guid)(await command.ExecuteScalarAsync(TestContext.Current.CancellationToken))!;
+    }
+
+    private sealed class AfterTheNextRead(string table) : DbCommandInterceptor
+    {
+        private Func<Task>? _write;
+
+        public void Do(Func<Task> write) => _write = write;
+
+        public override async ValueTask<DbDataReader> ReaderExecutedAsync(
+            DbCommand command, CommandExecutedEventData eventData, DbDataReader result, CancellationToken cancellationToken = default)
+        {
+            if (command.CommandText.Contains($"FROM {table} ", StringComparison.Ordinal)
+                && Interlocked.Exchange(ref _write, value: null) is { } write)
+            {
+                await write();
+            }
+
+            return result;
+        }
     }
 }

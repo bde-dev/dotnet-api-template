@@ -3,11 +3,8 @@ using System.Text.RegularExpressions;
 namespace BdeDev.Templates.Tests;
 
 [Collection(TemplateExecutionTestCollectionDefinition.Name)]
-public sealed partial class WebApiExecutionTests : IClassFixture<TemplateExecutionFixture>, IDisposable
+public sealed partial class WebApiExecutionTests : IClassFixture<WebApiExecutionFixture>, IDisposable
 {
-    private const string FullLayerVariable = "BDEDEV_TEMPLATE_TESTS_FULL";
-    private const string LayerTrait = "Layer";
-    private const string FullLayer = "Full";
     private const string ComposeAuthorityVariable = "AUTH_AUTHORITY";
     private const string ComposeAudienceVariable = "AUTH_AUDIENCE";
     private const string ComposeAuthority = "https://issuer.example";
@@ -15,10 +12,10 @@ public sealed partial class WebApiExecutionTests : IClassFixture<TemplateExecuti
 
     private static readonly string[] _allSymbols = ["--database=postgres", "--auth=jwt", "--cache=valkey", "--messaging=wolverine", "--benchmarks"];
 
-    private readonly TemplateExecutionFixture _fixture;
+    private readonly WebApiExecutionFixture _fixture;
     private bool _disposed;
 
-    public WebApiExecutionTests(TemplateExecutionFixture fixture, ITestOutputHelper outputHelper)
+    public WebApiExecutionTests(WebApiExecutionFixture fixture, ITestOutputHelper outputHelper)
     {
         _fixture = fixture;
         _fixture.SetCurrentTestOutputHelper(outputHelper);
@@ -28,7 +25,7 @@ public sealed partial class WebApiExecutionTests : IClassFixture<TemplateExecuti
     {
         var configurations = new TheoryData<string[]>();
 
-        foreach (var args in TemplateTestUtilities.GetPossibleOptions(TemplateTestUtilities.ChoiceSymbols()))
+        foreach (var args in TemplateTestUtilities.GetPossibleOptions(TemplateTestUtilities.ChoiceSymbols(StampedTemplate.WebApi)))
         {
             if (!IsPruned(args))
             {
@@ -43,7 +40,7 @@ public sealed partial class WebApiExecutionTests : IClassFixture<TemplateExecuti
     {
         var configurations = new TheoryData<string[]>();
 
-        foreach (var args in TemplateTestUtilities.GetPossibleOptions(TemplateTestUtilities.ChoiceSymbols()))
+        foreach (var args in TemplateTestUtilities.GetPossibleOptions(TemplateTestUtilities.ChoiceSymbols(StampedTemplate.WebApi)))
         {
             if (IsPruned(args))
             {
@@ -81,7 +78,7 @@ public sealed partial class WebApiExecutionTests : IClassFixture<TemplateExecuti
     }
 
     [Theory]
-    [Trait(LayerTrait, FullLayer)]
+    [Trait(FullLayer.Trait, FullLayer.Name)]
     [InlineData("my-api")]
     [InlineData("my api")]
     [InlineData("my_api")]
@@ -92,7 +89,7 @@ public sealed partial class WebApiExecutionTests : IClassFixture<TemplateExecuti
     [InlineData("Acme.orders")]
     public async Task AStampNameThatIsNotPascalCaseIsRefusedOnceForEachProjectByTheFirstBuildBeforeAnyOtherError(string name)
     {
-        SkipUnlessFullLayer();
+        FullLayer.SkipUnlessAskedFor();
         var cancellationToken = TestContext.Current.CancellationToken;
         var project = await _fixture.CreateProjectAsync(name, _allSymbols, cancellationToken);
         string[] stampedProjects =
@@ -122,22 +119,22 @@ public sealed partial class WebApiExecutionTests : IClassFixture<TemplateExecuti
     }
 
     [Theory]
-    [Trait(LayerTrait, FullLayer)]
+    [Trait(FullLayer.Trait, FullLayer.Name)]
     [InlineData("MyApi")]
     [InlineData("Acme.Orders")]
     [InlineData("AcmeAPI")]
     [InlineData("Api2")]
     public async Task APascalCaseStampNameIsNeverRefused(string name)
     {
-        SkipUnlessFullLayer();
+        FullLayer.SkipUnlessAskedFor();
         await CreateRestoreAndBuild(name, ["--database=none", "--auth=none", "--cache=none", "--messaging=none"]);
     }
 
     [Fact]
-    [Trait(LayerTrait, FullLayer)]
+    [Trait(FullLayer.Trait, FullLayer.Name)]
     public async Task ADottedPascalCaseStampNameWithEverySymbolIsNotRefused()
     {
-        SkipUnlessFullLayer();
+        FullLayer.SkipUnlessAskedFor();
         var cancellationToken = TestContext.Current.CancellationToken;
         var project = await _fixture.CreateProjectAsync("Acme.Orders", _allSymbols, "Acme.Orders.EverySymbol", cancellationToken);
         await _fixture.CheckAgentFilesAsync(project, cancellationToken);
@@ -194,11 +191,11 @@ public sealed partial class WebApiExecutionTests : IClassFixture<TemplateExecuti
     }
 
     [Theory]
-    [Trait(LayerTrait, FullLayer)]
+    [Trait(FullLayer.Trait, FullLayer.Name)]
     [MemberData(nameof(GetSupportedProjectConfigurations))]
     public async Task EveryCombinationPassesItsOwnStampedCi(string[] args)
     {
-        SkipUnlessFullLayer();
+        FullLayer.SkipUnlessAskedFor();
         var cancellationToken = TestContext.Current.CancellationToken;
 
         var project = await _fixture.CreateProjectAsync(TemplateTestUtilities.GetProjectNameForArgs(args, "StampedCi"), args, cancellationToken);
@@ -207,10 +204,10 @@ public sealed partial class WebApiExecutionTests : IClassFixture<TemplateExecuti
     }
 
     [Fact]
-    [Trait(LayerTrait, FullLayer)]
+    [Trait(FullLayer.Trait, FullLayer.Name)]
     public async Task EachSeededBreakTurnsTheDefaultStampsCiRed()
     {
-        SkipUnlessFullLayer();
+        FullLayer.SkipUnlessAskedFor();
         var cancellationToken = TestContext.Current.CancellationToken;
 
         var project = await _fixture.CreateProjectAsync("SeededBreaks", [], cancellationToken);
@@ -231,14 +228,6 @@ public sealed partial class WebApiExecutionTests : IClassFixture<TemplateExecuti
 
     private static bool IsPruned(string[] args) =>
         TemplateTestUtilities.HasOption(args, "--messaging", "wolverine") && !TemplateTestUtilities.HasOption(args, "--database", "postgres");
-
-    private static void SkipUnlessFullLayer()
-    {
-        var value = Environment.GetEnvironmentVariable(FullLayerVariable);
-        Assert.SkipUnless(
-            string.Equals(value, "true", StringComparison.OrdinalIgnoreCase) || string.Equals(value, "1", StringComparison.Ordinal),
-            $"Set the environment variable {FullLayerVariable} to 'true' or '1' to replay each stamp's own CI and its seeded breaks, and to build the project names the template refuses and accepts.");
-    }
 
     private async Task<Project> CreateRestoredAndBuiltJwtStamp(string projectName, CancellationToken cancellationToken)
     {

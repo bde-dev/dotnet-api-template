@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\BdeDev.Observability.Tests\Infrastructure\OtlpPayload.cs" Link="Infrastructure\Otlp\OtlpPayload.cs" />
+    <Compile Include="..\BdeDev.Observability.Tests\Infrastructure\OtlpReceiver.cs" Link="Infrastructure\Otlp\OtlpReceiver.cs" />
+    <Compile Include="..\BdeDev.Observability.Tests\Infrastructure\ProcessEnvironmentScope.cs" Link="Infrastructure\Otlp\ProcessEnvironmentScope.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\BdeDev.Discord.Tests.Bot\BdeDev.Discord.Tests.Bot.csproj" />
+    <ProjectReference Include="..\..\packages\BdeDev.Testing.Discord\BdeDev.Testing.Discord.csproj" />
+  </ItemGroup>
+
+</Project>

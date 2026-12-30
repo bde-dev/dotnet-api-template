@@ -9,7 +9,7 @@ fail=0
 make_stamp() {
   local dir="$1" pins="$2"
   mkdir -p "$dir/.github/workflows" "$dir/src/Fx.Api" "$dir/tests/Fx.Api.Tests/Infrastructure" "$dir/scripts" "$dir/bin"
-  touch "$dir/Fx.slnx"
+  touch "$dir/Fx.slnx" "$dir/src/Fx.Api/Dockerfile"
   cat > "$dir/.github/workflows/ci.yml" <<'YAML'
 name: ci
 on:
@@ -158,5 +158,23 @@ else
   echo "FAIL a working-directory passed, so the replay ran steps from the wrong place" >&2
   fail=1
 fi
+
+for count in none two; do
+  make_stamp "$work/$count" honest
+  if [[ "$count" == none ]]; then
+    rm "$work/$count/src/Fx.Api/Dockerfile"
+  else
+    mkdir -p "$work/$count/src/Fx.Worker"
+    touch "$work/$count/src/Fx.Worker/Dockerfile"
+  fi
+  count_status=0
+  count_output="$(PATH="$work/$count/bin:$PATH" bash "$script" "$work/$count" 2>&1)" || count_status=$?
+  if [[ "$count_status" -ne 0 ]] && grep -q "exactly one project under src/ with a Dockerfile" <<<"$count_output"; then
+    echo "OK a stamp with $count Dockerfiles is refused"
+  else
+    echo "FAIL a stamp with $count Dockerfiles passed, so nothing says which project is the app" >&2
+    fail=1
+  fi
+done
 
 exit "$fail"

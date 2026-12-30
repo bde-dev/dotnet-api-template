@@ -100,12 +100,16 @@ jobs:
         working-directory: templates/WebApi
         run: dotnet restore
 
+      - name: Restore the in-place bot template
+        working-directory: templates/DiscordBot
+        run: dotnet restore
+
       - name: Restore the sample
         working-directory: samples/Todo
         run: dotnet restore
 
-      - name: The in-place template and the sample carry no known advisory at any severity, whether or not this tree is already proven
-        run: scripts/check-advisories.sh templates/WebApi samples/Todo
+      - name: The in-place templates and the sample carry no known advisory at any severity, whether or not this tree is already proven
+        run: scripts/check-advisories.sh templates/WebApi templates/DiscordBot samples/Todo
 
   applications:
     needs: pack
@@ -132,6 +136,10 @@ jobs:
         if: ${{ !cancelled() && steps.pack.outcome == 'success' }}
         run: scripts/check-pins.sh
 
+      - name: Every template condition is in a form the template engine and the in-place build both take
+        if: ${{ !cancelled() && steps.pack.outcome == 'success' }}
+        run: scripts/check-template-conditions.sh
+
       - name: The stamped-CI break check leaves the stamp it seeds as it found it
         if: ${{ !cancelled() && steps.pack.outcome == 'success' }}
         run: bash tests/scripts/check-stamped-ci-restores.sh
@@ -152,6 +160,15 @@ jobs:
           dotnet build --no-restore -warnaserror
           dotnet format --verify-no-changes --no-restore
           dotnet test --solution WebApiTemplate.slnx --no-build
+
+      - name: The in-place bot template builds with warnings as errors, is format-clean and passes its tests
+        if: ${{ !cancelled() && steps.pack.outcome == 'success' }}
+        working-directory: templates/DiscordBot
+        run: |
+          dotnet restore
+          dotnet build --no-restore -warnaserror
+          dotnet format --verify-no-changes --no-restore
+          dotnet test --solution DiscordBotTemplate.slnx --no-build
 
       - name: The sample builds with warnings as errors, is format-clean and passes its tests
         if: ${{ !cancelled() && steps.pack.outcome == 'success' }}
@@ -207,6 +224,32 @@ jobs:
       - name: The observability tests build with warnings as errors, are format-clean and pass
         if: ${{ !cancelled() && steps.pack.outcome == 'success' }}
         working-directory: tests/BdeDev.Observability.Tests
+        run: |
+          dotnet restore
+          dotnet build --no-restore -warnaserror
+          dotnet format --verify-no-changes --no-restore
+          dotnet test --no-build
+
+  discord:
+    needs: pack
+    if: needs.pack.outputs.proven == 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.pack.outputs.commit }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: ./.github/actions/this-pack
+        id: pack
+        with:
+          digests: ${{ needs.pack.outputs.digests }}
+
+      - name: The Discord bot tests build with warnings as errors, are format-clean and pass
+        if: ${{ !cancelled() && steps.pack.outcome == 'success' }}
+        working-directory: tests/BdeDev.Discord.Tests
         run: |
           dotnet restore
           dotnet build --no-restore -warnaserror
@@ -312,7 +355,7 @@ jobs:
 
       - name: No stamp this worker made carries a known advisory at any severity, checked on the schedule
         if: ${{ !cancelled() && steps.template-tests.outcome != 'skipped' && github.event_name == 'schedule' }}
-        run: ../../scripts/check-advisories.sh bin/Sandbox/bde-webapi/projects/*/
+        run: ../../scripts/check-advisories.sh bin/Sandbox/*/projects/*/
 
       - name: This worker's report, with the cases the tree defines
         if: ${{ !cancelled() && steps.template-tests.outcome != 'skipped' }}
@@ -327,7 +370,7 @@ jobs:
           if-no-files-found: error
 
   proof:
-    needs: [pack, applications, release-flow, observability, analysers, template-tests]
+    needs: [pack, applications, release-flow, observability, discord, analysers, template-tests]
     if: ${{ !cancelled() && needs.pack.result == 'success' && needs.pack.outputs.proven == 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15

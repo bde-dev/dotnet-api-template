@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Hybrid;
@@ -23,17 +24,39 @@ public sealed class GetList : IEndpoint
         var key = CacheKey(user.Id, id);
         var list = await cache.GetOrCreateAsync(
             key,
-            (id, context),
-            static (state, token) => LoadAsync(state.id, state.context, token),
+            (key, id, cache, context),
+            static (state, entry, token) => FillAsync(state.key, state.id, state.cache, state.context, entry, token),
             cancellationToken: cancellationToken);
-        if (list is null)
+        return list is null ? TypedResults.NotFound() : TypedResults.Ok(list);
+    }
+
+    private static async ValueTask<Response?> FillAsync(
+        string key, Guid id, HybridCache cache, AppDbContext context, HybridCacheEntryContext entry, CancellationToken cancellationToken)
+    {
+        entry.Flags = HybridCacheEntryFlags.DisableLocalCacheWrite | HybridCacheEntryFlags.DisableDistributedCacheWrite;
+        if (await LoadAsync(id, context, cancellationToken) is not { } stored)
         {
-            await cache.RemoveAsync(key, cancellationToken);
-            return TypedResults.NotFound();
+            return null;
         }
 
-        return TypedResults.Ok(list);
+        Response? reread = null;
+        try
+        {
+            await cache.SetAsync(key, stored, cancellationToken: cancellationToken);
+            reread = await LoadAsync(id, context, cancellationToken);
+            return reread;
+        }
+        finally
+        {
+            if (!SameContent(stored, reread))
+            {
+                await cache.RemoveAsync(key, CancellationToken.None);
+            }
+        }
     }
+
+    private static bool SameContent(Response stored, Response? reread) =>
+        string.Equals(JsonSerializer.Serialize(stored), JsonSerializer.Serialize(reread), StringComparison.Ordinal);
 
     private static async ValueTask<Response?> LoadAsync(Guid id, AppDbContext context, CancellationToken cancellationToken)
     {

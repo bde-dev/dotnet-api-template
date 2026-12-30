@@ -106,4 +106,10 @@
     </ItemGroup>
   </Target>
 
+  <Target Name="BdeDevLiftPrereleaseDependencyErrorForDiscord" BeforeTargets="GenerateNuspec">
+    <PropertyGroup>
+      <NoWarn Condition="'$(PackageId)' == 'BdeDev.Discord'">$(NoWarn);NU5104</NoWarn>
+    </PropertyGroup>
+  </Target>
+
 </Project>
