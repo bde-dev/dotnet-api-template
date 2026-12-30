@@ -162,6 +162,25 @@ public sealed class RateLimitTests
         Assert.Contains("Call UsePathBase and UseRouting before UseHttpFloor", refusal.Message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(Tokens.None)]
+    [InlineData(Tokens.FromTestIssuer)]
+    public async Task TheRateLimitIsOneAllowanceAcrossHttp1AndHttp2(Tokens tokens)
+    {
+        await using var host = await FloorHost.StartAsync(Environments.Production, tokens, $"{Floor.PerSubject}=2", $"{Floor.PerAddress}=2");
+        using var http1 = host.Client();
+        using var http2 = host.Client(http2: true);
+        if (tokens is Tokens.FromTestIssuer)
+        {
+            http1.UseBearer(host.Issuer.CreateToken("alice"));
+            http2.UseBearer(host.Issuer.CreateToken("alice"));
+        }
+
+        Assert.Equal([HttpStatusCode.OK], await Floor.StatusesAsync(http1, "/ok", 1));
+        Assert.Equal([HttpStatusCode.OK, HttpStatusCode.TooManyRequests], await Floor.StatusesAsync(http2, "/ok", 2));
+        Assert.Equal([HttpStatusCode.TooManyRequests], await Floor.StatusesAsync(http1, "/ok", 1));
+    }
+
     [Fact]
     public async Task TheRateLimitCountsAnUnmappedRoute()
     {
