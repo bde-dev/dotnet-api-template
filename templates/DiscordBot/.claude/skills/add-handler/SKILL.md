@@ -106,7 +106,7 @@ public sealed class <Name>Modal : ComponentInteractionModule<ModalInteractionCon
 
 ### Send a select menu
 
-A message carries a menu the way it carries buttons:
+A message carries a menu the way it carries buttons. The command goes in a command class like the first one on this page, with `using NetCord.Rest;` as well:
 
 ```csharp
     [SlashCommand("<name>-pick", "<one line>")]
@@ -215,7 +215,31 @@ public sealed class <Name>Tests(BotFixture bot)
 - For an answer that varies, such as a dice roll, check its shape with `Assert.Matches`; `Random.Shared` needs no wiring.
 - A module missing from `AddDiscordBot` fails its test with the sentence people get when something goes wrong.
 - A test that throws "Discord refuses the bot's commands" names the command and the limit it breaks.
-- `SelectMenuAsync`, `UserMenuAsync`, `RoleMenuAsync`, `MentionableMenuAsync`, `ChannelMenuAsync` and `ModalAsync` on `bot.Discord` drive the other kinds.
+- The other kinds are driven from `bot.Discord` in the same way, each with the custom id first. `SelectMenuAsync(id, "today")` takes the values picked and `ModalAsync(id, inputs)` what was typed; `UserMenuAsync(id)`, `RoleMenuAsync(id)`, `MentionableMenuAsync(id)` and `ChannelMenuAsync(id)` take the id alone.
+
+A menu is read from the message that shows it, as a button is, and `answer.Text` holds its option labels too. A modal is read from the answer that opens it, and what was typed goes under the id of each input, `"text"` above:
+
+```csharp
+    [Fact]
+    public async Task TheMenuAnswersWithThePick()
+    {
+        var ask = await bot.Discord.AnswerToAsync(await bot.Discord.SlashCommandAsync("<name>-pick"));
+
+        var answer = await bot.Discord.AnswerToAsync(await bot.Discord.SelectMenuAsync(Assert.Single(ask.Components).CustomId, "today"));
+
+        Assert.Equal("Picked today.", answer.Text);
+    }
+
+    [Fact]
+    public async Task TheModalAnswersWithWhatWasTyped()
+    {
+        var inputs = new Dictionary<string, string>(StringComparer.Ordinal) { ["text"] = "hello" };
+
+        var answer = await bot.Discord.AnswerToAsync(await bot.Discord.ModalAsync(<Name>Modal.Id, inputs));
+
+        Assert.Equal("Noted, 5 characters.", answer.Text);
+    }
+```
 
 ## Prove it
 
