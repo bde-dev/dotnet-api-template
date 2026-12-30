@@ -57,6 +57,7 @@ public sealed class DiscordBotExecutionTests : IClassFixture<DiscordBotExecution
     public async Task ABotStampOutsideDevelopmentStopsAtBootNamingAnyRequiredSettingThatIsMissing()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
+        using var onTheMachineAlready = new InheritedVariable("DOTNET_Discord__Token", MalformedTokenThatIsNeverSentToDiscord);
         var project = await CreateRestoredAndBuiltStamp("RequiredSettings", cancellationToken);
 
         var complete = await _fixture.StartOutsideDevelopmentAsync(

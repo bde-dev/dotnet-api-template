@@ -195,6 +195,7 @@ public sealed partial class WebApiExecutionTests : IClassFixture<WebApiExecution
     public async Task AStampOutsideDevelopmentStartsOnItsRequiredSettingsAloneAndStopsAtBootNamingAnyOneThatIsMissing()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
+        using var onTheMachineAlready = new InheritedVariable("connectionstrings__cache", "127.0.0.1:1");
         var project = await CreateRestoredAndBuiltStamp("RequiredSettings", ["--database=postgres", "--auth=jwt", "--cache=valkey"], cancellationToken);
 
         var complete = await _fixture.StartOutsideDevelopmentAsync(

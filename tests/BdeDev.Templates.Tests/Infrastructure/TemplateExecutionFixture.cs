@@ -219,6 +219,11 @@ public abstract class TemplateExecutionFixture : IAsyncLifetime
             .WithWorkingDirectory(project.RootPath)
             .WithEnvironmentVariable("ASPNETCORE_URLS", address);
 
+        foreach (var inherited in Environment.GetEnvironmentVariables().Keys.OfType<string>().Where(RequiredSettings.IsSetBy))
+        {
+            command.WithoutEnvironmentVariable(inherited);
+        }
+
         foreach (var (name, value) in environment)
         {
             command.WithEnvironmentVariable(name, value);
