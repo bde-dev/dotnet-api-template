@@ -17,9 +17,11 @@ public static class AuthExtensions
     /// authority (or signing keys) and an audience, requires an authenticated caller on every endpoint
     /// that does not allow anonymous access, and declares the bearer scheme in every OpenAPI document.
     /// A token whose <c>sub</c> claim is missing or blank names no caller and is refused as an invalid token.
-    /// A service that sets its own <see cref="JwtBearerOptions.Events"/> with <c>Configure</c> keeps that refusal, which runs
-    /// before its <see cref="JwtBearerEvents.OnTokenValidated"/>. One that sets an events type, or replaces the events in a
-    /// <c>PostConfigure</c> of its own, loses it and refuses such tokens itself.
+    /// The refusal is part of validating the token, so a service's own <see cref="JwtBearerEvents"/> cannot switch it off,
+    /// unless <see cref="JwtBearerEvents.OnMessageReceived"/> or <see cref="JwtBearerEvents.OnAuthenticationFailed"/> accepts the
+    /// caller itself. A service that replaces
+    /// <see cref="JwtBearerOptions.TokenHandlers"/> in a <c>PostConfigure</c> of its own, or turns on
+    /// <see cref="JwtBearerOptions.UseSecurityTokenValidators"/>, loses it and refuses such tokens itself.
     /// </summary>
     /// <param name="builder">The application builder.</param>
     public static WebApplicationBuilder AddAuth(this WebApplicationBuilder builder)
@@ -46,18 +48,10 @@ public static class AuthExtensions
 
     private static void RefuseTokensWithoutASubject(JwtBearerOptions options)
     {
-        options.Events ??= new JwtBearerEvents();
-        var next = options.Events.OnTokenValidated;
-        options.Events.OnTokenValidated = context =>
+        for (var i = 0; i < options.TokenHandlers.Count; i++)
         {
-            if (string.IsNullOrWhiteSpace(context.Principal?.FindFirst("sub")?.Value))
-            {
-                context.Fail("The token carries no sub claim.");
-                return Task.CompletedTask;
-            }
-
-            return next(context);
-        };
+            options.TokenHandlers[i] = new SubjectRequiringTokenHandler(options.TokenHandlers[i]);
+        }
     }
 
     private static bool HasSigningKey(JwtBearerOptions options) =>

@@ -72,19 +72,20 @@ public sealed class AuthTests(ApiFixture factory)
         Assert.Contains(response.Headers.WwwAuthenticate, h => string.Equals(h.Scheme, "Bearer", StringComparison.Ordinal));
     }
 
-    [Fact]
-    public async Task AServiceWithItsOwnBearerEventsStillRejectsATokenWithoutASubject()
+    [Theory]
+    [InlineData("Configure")]
+    [InlineData("PostConfigure")]
+    [InlineData("EventsType")]
+    public async Task AServiceWithItsOwnBearerEventsStillRejectsATokenWithoutASubject(string setBy)
     {
-        var validated = 0;
-        using var host = factory.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
-            services.Configure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, options => options.Events = new JwtBearerEvents
-            {
-                OnTokenValidated = _ =>
-                {
-                    Interlocked.Increment(ref validated);
-                    return Task.CompletedTask;
-                },
-            })));
+        var events = new EventsThatCallNoBase();
+        using var host = factory.WithWebHostBuilder(builder => builder.ConfigureServices(services => _ = setBy switch
+        {
+            "Configure" => services.Configure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, options => options.Events = events),
+            "PostConfigure" => services.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, options => options.Events = events),
+            _ => services.AddSingleton(events)
+                .Configure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, options => options.EventsType = typeof(EventsThatCallNoBase)),
+        }));
         using var named = host.CreateClient();
         using var nameless = host.CreateClient().UseBearer(TokenWithSubject(factory.Jwt, subject: null));
 
@@ -93,7 +94,8 @@ public sealed class AuthTests(ApiFixture factory)
 
         Assert.Equal(HttpStatusCode.OK, accepted.StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, refused.StatusCode);
-        Assert.Equal(1, validated);
+        Assert.Contains(refused.Headers.WwwAuthenticate, h => h.Parameter?.Contains("invalid_token", StringComparison.Ordinal) == true);
+        Assert.Equal(1, events.Validated);
     }
 
     [Theory]
@@ -129,4 +131,15 @@ public sealed class AuthTests(ApiFixture factory)
             Expires = DateTime.UtcNow.AddMinutes(5),
             SigningCredentials = new SigningCredentials(issuer.Key, SecurityAlgorithms.HmacSha256),
         });
+
+    private sealed class EventsThatCallNoBase : JwtBearerEvents
+    {
+        public int Validated { get; private set; }
+
+        public override Task TokenValidated(TokenValidatedContext context)
+        {
+            Validated++;
+            return Task.CompletedTask;
+        }
+    }
 }
