@@ -78,6 +78,10 @@ older pack already on the machine is never used in its place. Take a newer pack 
 second block again, not with `dotnet new update`, which asks your own sources. To install one version
 exactly, a release candidate among them, name it: `BdeDev.Templates@<version>`.
 
+After it stamps, `dotnet new` may print `Failed to check update`, saying the package is not available
+in configured NuGet feeds. The stamp is complete: the check asks your own sources, and this feed is
+not one of them.
+
 The name given to `-n` is PascalCase: each dot-separated part is an upper-case letter followed
 by letters and digits only, as in `MyApi`, `Acme.Orders`, `AcmeAPI` or `Api2`. The template
 names its solution and projects after it, and the house rules name every project that way
@@ -408,8 +412,9 @@ changed, stamp the new version beside your project with the same name and symbol
   HTTPS and attacks it with OWASP ZAP, which reads the OpenAPI document the stamp's build wrote,
   since a Production service serves none. The request rate is lifted for the scan, or every attack
   would meet a 429. It fails on any alert whose rule is not in `tests/zap/rules.tsv`, where each
-  rule carries its reason, and when an operation was never reached. ZAP runs silent, with the rules
-  of the image `tests/zap/Dockerfile` pins and no download of newer ones. `zap.yml` runs it weekly.
+  rule carries its reason, and, through `tests/zap/coverage.sh`, when an operation of that document
+  never answered the scan with one of its documented 2xx statuses. ZAP runs silent, with the rules of
+  the image `tests/zap/Dockerfile` pins and no download of newer ones. `zap.yml` runs it weekly.
 - `samples/Todo/` is the reference consumer: a stamped project grown into a real slice,
   restored from `artifacts/` at the version of the last pack. Its pins read `$(BdeDevVersion)`
   like the template's, and its `Directory.Build.targets` supplies the property, so it is not

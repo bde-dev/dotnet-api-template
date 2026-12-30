@@ -1527,6 +1527,24 @@ same "text check: every rule the ZAP scan ignores carries its reason, so the lin
   "$(grep -cvE $'^[0-9]+\tIGNORE\t\\([^ )].{19,}\\)$' "$source_root/tests/zap/rules.tsv")" 0
 same "text check: the ZAP scan opens no folder to everyone but one inside its own private work folder" \
   "$(grep -nE 'chmod|install -m|umask' "$source_root/tests/zap/scan.sh" | grep -vE '^[0-9]+:chmod 777 "\$work/report"$' || true)" ""
+zap_document='{"paths":{"/todos":{"get":{"responses":{"200":{}}},"post":{"responses":{"201":{},"400":{}}}},"/todos/{id}":{"parameters":[],"get":{"responses":{"200":{},"404":{}}}},"/todos/{id}/complete":{"put":{"responses":{"204":{},"404":{}}}}}}'
+zap_log="HTTP GET /todos responded 200 in 1 ms
+HTTP POST /todos responded 201 in 1 ms
+HTTP GET /todos/7f responded 200 in 1 ms
+HTTP PUT /todos/7f/complete responded 204 in 1 ms"
+zap_coverage() {
+  printf '%s' "$1" > "$work/zap-openapi.json"
+  printf '%s\n' "$2" > "$work/zap-service.log"
+  bash "$source_root/tests/zap/coverage.sh" "$work/zap-openapi.json" "$work/zap-service.log"
+}
+expect "the ZAP scan's coverage passes when every operation of the document answered with success" 0 "all 4 operations" zap_coverage "$zap_document" "$zap_log"
+expect "an operation added to the document that the scan never reached fails it" 1 "DELETE /todos/{id} (204)" \
+  zap_coverage "$(jq -c '.paths["/todos/{id}"].delete = {responses: {"204": {}}}' <<<"$zap_document")" "$zap_log"
+expect "so does one that only ever answered 404" 1 "attacked: GET /todos/{id} (200)" zap_coverage "$zap_document" "$(sed 's|/todos/7f responded 200|/todos/7f responded 404|' <<<"$zap_log")"
+expect "a longer path does not stand in for a shorter one" 1 "attacked: GET /todos/{id} (200)" zap_coverage "$zap_document" "$(sed 's|GET /todos/7f responded|GET /todos/7f/complete responded|' <<<"$zap_log")"
+expect "an operation that documents no success answer is refused" 1 "GET /todos documents no 2xx answer" zap_coverage '{"paths":{"/todos":{"get":{"responses":{"404":{}}}}}}' "$zap_log"
+expect "a document without an operation is refused" 1 "names no operation" zap_coverage '{"paths":{}}' "$zap_log"
+text_check "the ZAP scan holds its coverage to the document the stamp's build wrote" grep -qF '"$here/coverage.sh" "$work/openapi/Scanned.Api.json"' "$source_root/tests/zap/scan.sh"
 text_check "the ZAP scan runs silent, so its rules are those of the pinned image" grep -qF -- '-z "-silent ' "$source_root/tests/zap/scan.sh"
 same "text check: benchmarks.yml adds no NuGet source and installs no template itself" "$(grep -nE 'nuget add source|dotnet new install' "$workflow/benchmarks.yml" || true)" ""
 sources_of_own_packages() {

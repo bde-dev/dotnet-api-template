@@ -54,6 +54,8 @@ Discord__Token="$DISCORD_TOKEN" Discord__GuildId="$DISCORD_GUILD_ID" dotnet run 
 
 A bot started without one of them stops at once with an error naming the setting. A token Discord refuses is one Error line, and the bot stays up, unhealthy and offline until it is restarted with another.
 
+Until the bot has connected to Discord, `/health/ready` answers 503 and a probe of it writes an Error line saying the bot holds no ready session. A few of those at start are normal; if they go on, the bot is not connected.
+
 ## Layout
 
 - `src/DiscordBotTemplate/Program.cs` wires the bot with one call per concern, each from a `BdeDev.*` opinion package that carries the library and its wiring; this bot configures no third-party library itself.
