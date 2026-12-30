@@ -33,9 +33,17 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - stamp: default
+          - template: bde-webapi
+            stamp: default
+            app: Probe.Api
             args: ""
-          - stamp: all-symbols
+          - template: bde-discordbot
+            stamp: default
+            app: Probe
+            args: ""
+          - template: bde-webapi
+            stamp: all-symbols
+            app: Probe.Api
             args: --database postgres --auth jwt --cache valkey --messaging wolverine --benchmarks
     env:
       GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -66,7 +74,7 @@ jobs:
         run: bash repo/scripts/canary-install.sh "$CANARY_VERSION"
 
       - name: Stamp
-        run: dotnet new bde-webapi -n Probe -o probe ${{ matrix.args }}
+        run: dotnet new ${{ matrix.template }} -n Probe -o probe ${{ matrix.args }}
 
       - name: Stamp pins its opinions at the installed pack version
         run: bash repo/scripts/canary-pins-at.sh probe/Directory.Packages.props "$PACK_VERSION"
@@ -79,13 +87,17 @@ jobs:
 
       - name: Docker build the stamp
         working-directory: probe
-        run: docker build --secret id=github_token,env=GITHUB_TOKEN -f src/Probe.Api/Dockerfile -t probe:ci .
+        run: docker build --secret id=github_token,env=GITHUB_TOKEN -f src/${{ matrix.app }}/Dockerfile -t probe:ci .
 
       - name: The runtime image carries no agent file
         run: bash repo/scripts/canary-image-agent-files.sh probe:ci
 
   renovate:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        template: [bde-webapi, bde-discordbot]
     env:
       GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       CANARY_VERSION: ${{ inputs.version }}
@@ -111,7 +123,7 @@ jobs:
       - name: Install the pack from the feed alone and stamp
         run: |
           bash repo/scripts/canary-install.sh "$CANARY_VERSION"
-          dotnet new bde-webapi -n Probe -o probe
+          dotnet new ${{ matrix.template }} -n Probe -o probe
 
       - name: Make the opinion pins stale, every one of them
         run: bash repo/scripts/canary-stale-pins.sh probe/Directory.Packages.props

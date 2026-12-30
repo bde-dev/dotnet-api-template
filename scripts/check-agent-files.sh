@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Checks the agent files of one stamped project against the symbols it was cut with.
 #
-#   scripts/check-agent-files.sh <dir> <database> <auth> <cache> <messaging>
-#   scripts/check-agent-files.sh probe none jwt hybrid none
+#   scripts/check-agent-files.sh <dir> [--database=<value> --auth=<value> --cache=<value> --messaging=<value>]
+#   scripts/check-agent-files.sh probe --database=none --auth=jwt --cache=hybrid --messaging=none
 #
 # Fails, naming each problem, when a file is missing, a markdown conditional survived
 # stamping, a backticked relative path does not resolve, a symbol's terms appear on a
@@ -10,8 +10,20 @@
 # the build enforces, or the stamp carries a comment-review skill.
 set -euo pipefail
 
-dir="$1"; database="$2"; auth="$3"; cache="$4"; messaging="$5"
+dir="$1"
+shift
+database=none; auth=none; cache=none; messaging=none
+if [[ $# -gt 0 ]]; then
+  given="$(printf '%s\n' "${@%%=*}" | sort | paste -sd' ' -)"
+  [[ "$given" == "--auth --cache --database --messaging" ]] || { echo "FAIL give every symbol of the stamp, --database, --auth, --cache and --messaging, or none for a template that has none; got: $*" >&2; exit 2; }
+  for symbol in "$@"; do declare "${symbol:2}"; done
+fi
 cd "$dir"
+
+discord=false; grep -q '"BdeDev.Discord"' Directory.Packages.props && discord=true
+skills=(.claude/skills/add-*/SKILL.md)
+[[ ${#skills[@]} -eq 1 && -f "${skills[0]}" ]] || { echo "FAIL expected exactly one add-a-handler skill in $dir" >&2; exit 1; }
+skill="${skills[0]}"
 
 postgres=false; [[ "$database" == postgres || "$messaging" == wolverine ]] && postgres=true
 jwt=false;      [[ "$auth" == jwt ]] && jwt=true
@@ -21,13 +33,13 @@ wolverine=false; [[ "$messaging" == wolverine ]] && wolverine=true
 fail=0
 problem() { echo "FAIL $*" >&2; fail=1; }
 
-files=(AGENTS.md CLAUDE.md .claude/skills/add-endpoint/SKILL.md)
+files=(AGENTS.md CLAUDE.md "$skill")
 for f in "${files[@]}"; do [[ -f "$f" ]] || problem "missing $f"; done
 [[ ! -e .claude/skills/comment-review ]] || problem "the stamp carries a comment-review skill, which the build rules replace"
 [[ $fail -eq 0 ]] || exit 1
 
 [[ "$(head -1 CLAUDE.md)" == "@AGENTS.md" ]] || problem "CLAUDE.md does not open with @AGENTS.md"
-grep -q ".claude/skills/add-endpoint/SKILL.md" CLAUDE.md || problem "CLAUDE.md does not list add-endpoint"
+grep -qF "$skill" CLAUDE.md || problem "CLAUDE.md does not list $skill"
 ! grep -q "comment-review" CLAUDE.md || problem "CLAUDE.md lists a comment-review skill"
 
 if grep -rn '<!--#' --include='*.md' AGENTS.md CLAUDE.md .claude; then
@@ -73,6 +85,7 @@ terms "$postgres" 'Idempotency|FluentMigrator'
 terms "$jwt" 'CurrentUser|owner'
 terms "$caching" 'HybridCache'
 terms "$wolverine" 'Wolverine|Contracts'
+terms "$discord" 'Discord'
 
 if grep -niE 'csharp_|dotnet_style|dotnet_diagnostic|IDE0|CA1|MA0|file-scoped|use var|primary constructor|collection expression' "${files[@]}"; then
   problem "the agent files restate a build-enforced rule (above)"

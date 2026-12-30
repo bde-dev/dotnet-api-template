@@ -27,12 +27,16 @@ while IFS= read -r hit; do
   [[ "${hit#*:}" == "net$major.0" ]] || mismatch "${hit%%:*} targets ${hit#*:}, expected net$major.0"
 done <<<"$hits"
 
-hits="$(search 'mcr\.microsoft\.com/dotnet/[a-z-]+:[^ ]+')"
+hits="$(search 'mcr\.microsoft\.com/dotnet/[a-z-]+[:@][^ ]+')"
 while IFS= read -r hit; do
   [[ -n "$hit" ]] || continue
   image="${hit#*:}"
-  tag="${image##*:}"
-  [[ "$tag" == "$major".* ]] || mismatch "${hit%%:*} uses $image, expected a $major.x tag"
+  tagged="${image%%@*}"
+  if [[ "$tagged" != *:* ]]; then
+    mismatch "${hit%%:*} uses $image, which names no tag, so its .NET major is not known"
+    continue
+  fi
+  [[ "${tagged##*:}" == "$major".* ]] || mismatch "${hit%%:*} uses $image, expected a $major.x tag"
 done <<<"$hits"
 
 hits="$(search 'dotnet-version: *[^ ]+' -- '*.yml' '*.yaml')"

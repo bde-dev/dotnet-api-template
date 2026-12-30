@@ -6,6 +6,12 @@ public sealed class ProcessEnvironmentScope : IDisposable
 
     public ProcessEnvironmentScope(IEnumerable<string> assignments)
     {
+        foreach (var name in Environment.GetEnvironmentVariables().Keys.OfType<string>().Where(name => name.StartsWith("OTEL_", StringComparison.Ordinal)))
+        {
+            _saved.Add(name, Environment.GetEnvironmentVariable(name));
+            Environment.SetEnvironmentVariable(name, value: null);
+        }
+
         foreach (var assignment in assignments)
         {
             var separator = assignment.IndexOf('=', StringComparison.Ordinal);

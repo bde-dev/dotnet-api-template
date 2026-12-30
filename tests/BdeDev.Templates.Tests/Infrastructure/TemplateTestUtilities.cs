@@ -5,9 +5,9 @@ namespace BdeDev.Templates.Tests.Infrastructure;
 
 internal static class TemplateTestUtilities
 {
-    public static (string Name, string[] Values)[] ChoiceSymbols()
+    public static (string Name, string[] Values)[] ChoiceSymbols(StampedTemplate template)
     {
-        var templateJson = Path.Combine(WellKnownPaths.TemplateSource, ".template.config", "template.json");
+        var templateJson = Path.Combine(template.Source, ".template.config", "template.json");
         using var document = JsonDocument.Parse(File.ReadAllText(templateJson));
         return
         [

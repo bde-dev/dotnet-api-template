@@ -1,0 +1,5 @@
+<Project>
+  <ItemGroup>
+    <PackageReference Include="BdeDev.Build" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

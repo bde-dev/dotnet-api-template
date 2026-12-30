@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/DiscordBotTemplate/DiscordBotTemplate.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/DiscordBotTemplate.Tests/DiscordBotTemplate.Tests.csproj" />
+  </Folder>
+</Solution>

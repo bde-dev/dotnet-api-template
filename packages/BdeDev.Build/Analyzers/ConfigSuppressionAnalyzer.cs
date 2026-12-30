@@ -38,7 +38,7 @@ public sealed class ConfigSuppressionAnalyzer : DiagnosticAnalyzer
         switch (input.Trim())
         {
             case MSBuildInput:
-                Report(context, text, HouseDiagnostics.NoWarn, MSBuildNoWarn.Find(text.ToString()));
+                Report(context, text, HouseDiagnostics.NoWarn, MSBuildNoWarn.Find(file.Path, text.ToString()));
                 break;
             case AnalyzerConfigInput:
                 Report(context, text, HouseDiagnostics.SeverityKey, AnalyzerConfigKeys.Severities(text));
